@@ -17,11 +17,7 @@ DATA_DIR = Path(os.environ.get("PAPER2PRODUCT_DATA_DIR", BACKEND_DIR / "data"))
 PAPERS_DIR = DATA_DIR / "papers"
 UPLOAD_DIR = PAPERS_DIR / "uploads"
 DATABASE_PATH = DATA_DIR / "paper2product.sqlite3"
-RUNS_DIR = Path(
-    os.environ.get(
-        "PAPER2PRODUCT_RUNS_DIR", BACKEND_DIR / "experiments" / "lenet_mnist" / "runs"
-    )
-)
+RUNS_DIR = Path(os.environ.get("PAPER2PRODUCT_RUNS_DIR", BACKEND_DIR / "experiments" / "lenet_mnist" / "runs"))
 STATIC_DIR = BACKEND_DIR / "app" / "static"
 REQUIREMENTS_PATH = PROJECT_ROOT / "requirements.txt"
 

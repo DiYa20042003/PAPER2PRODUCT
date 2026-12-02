@@ -16,7 +16,7 @@ def calculate_confusion_matrix(
         raise ValueError("actual and predicted must have the same number of items")
 
     matrix = [[0 for _ in range(num_classes)] for _ in range(num_classes)]
-    for actual_label, predicted_label in zip(actual, predicted):
+    for actual_label, predicted_label in zip(actual, predicted, strict=False):
         if not 0 <= actual_label < num_classes:
             raise ValueError("actual labels must be within the configured class range")
         if not 0 <= predicted_label < num_classes:

@@ -1,0 +1,13 @@
+.git
+.github
+.venv
+**/.venv
+**/__pycache__
+**/.pytest_cache
+backend/data
+backend/experiments/lenet_mnist/runs
+backend/tests
+frontend
+local-backups
+docs
+.env

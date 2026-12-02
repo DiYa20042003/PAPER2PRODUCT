@@ -17,7 +17,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import api
+from app import api, llm_provider
 from app.database import initialize_database
 
 LENET_FIXTURE_TEXT = (
@@ -78,14 +78,14 @@ def isolated_runs_directory(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("PAPER2PRODUCT_RUNS_DIR", str(tmp_path / "runs"))
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setenv("PAPER2PRODUCT_LLM_PROVIDER", "gemini")
+    # Never pick up a real key from the developer's .env during tests.
+    monkeypatch.setattr(llm_provider, "_read_dotenv_value", lambda name: None)
 
 
 @pytest.fixture
 def session_factory() -> Iterator[sessionmaker]:
     """An isolated in-memory SQLite database."""
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     initialize_database(engine)
     yield sessionmaker(bind=engine, expire_on_commit=False)
     engine.dispose()

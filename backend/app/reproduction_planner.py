@@ -236,8 +236,7 @@ def extract_reference_claims(evidence: dict[str, SourceEvidence]) -> list[Refere
                 error_fraction=round(error_percent / 100, 10),
                 accuracy_fraction=error_percent_to_accuracy(error_percent),
                 conversion=(
-                    f"accuracy = 1 - {error_percent}% / 100 = "
-                    f"{error_percent_to_accuracy(error_percent) * 100:.2f}%"
+                    f"accuracy = 1 - {error_percent}% / 100 = " f"{error_percent_to_accuracy(error_percent) * 100:.2f}%"
                 ),
                 evidence=item,
             )
@@ -388,11 +387,7 @@ def build_setup_checks(
     else:
         word = re.search(r"\b(\w+) iterations through", item.quote)
         paper_epochs = NUMBER_WORDS.get(word.group(1).lower()) if word else None
-        paper_text = (
-            f"{paper_epochs} passes, hand-tuned global learning-rate schedule"
-            if paper_epochs
-            else "As quoted"
-        )
+        paper_text = f"{paper_epochs} passes, hand-tuned global learning-rate schedule" if paper_epochs else "As quoted"
         checks.append(
             SetupCheck(
                 dimension="Training procedure",
@@ -432,10 +427,7 @@ def build_setup_checks(
                 matches=uses_distortions,
                 applies_to="distorted",
                 claim_defining=True,
-                note=(
-                    "No distortions: the distorted-data result is not directly comparable "
-                    "with our run."
-                ),
+                note=("No distortions: the distorted-data result is not directly comparable " "with our run."),
                 evidence=[item],
             )
         )
@@ -478,9 +470,7 @@ def create_reproduction_plan(
             raise LookupError(f"Paper {paper_id} was not found")
         sections = list(
             session.scalars(
-                select(PaperSection)
-                .where(PaperSection.paper_id == paper_id)
-                .order_by(PaperSection.section_order)
+                select(PaperSection).where(PaperSection.paper_id == paper_id).order_by(PaperSection.section_order)
             )
         )
         if not sections:
@@ -525,8 +515,7 @@ def create_reproduction_plan(
             paper_id=paper_id,
             status="BLOCKED" if blockers else "READY",
             objective=(
-                f"Test the MNIST test-error claims of “{paper.title}” with the vetted "
-                "LeNet-5-style experiment."
+                f"Test the MNIST test-error claims of “{paper.title}” with the vetted " "LeNet-5-style experiment."
             ),
             experiment=experiment,
             reference_claims=reference_claims,

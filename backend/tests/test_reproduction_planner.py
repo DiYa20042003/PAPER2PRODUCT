@@ -18,7 +18,9 @@ from tests.conftest import LENET_FIXTURE_TEXT
 
 
 def fixture_sections() -> list[PaperSection]:
-    return [PaperSection(id=5, paper_id=1, heading="III. RESULTS", content=LENET_FIXTURE_TEXT, page_start=11, page_end=18)]
+    return [
+        PaperSection(id=5, paper_id=1, heading="III. RESULTS", content=LENET_FIXTURE_TEXT, page_start=11, page_end=18)
+    ]
 
 
 def test_evidence_is_an_exact_excerpt_with_full_sentence() -> None:

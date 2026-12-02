@@ -145,11 +145,21 @@ def test_comparison_scores_each_claim_and_flags_distortion_mismatch(session_fact
     plan = create_reproduction_plan(session_factory, paper_id)
     assert plan["status"] == "READY"
     add_fixture_run(
-        session_factory, tmp_path, paper_id, plan["plan_id"], "older-fixture", 0.50,
+        session_factory,
+        tmp_path,
+        paper_id,
+        plan["plan_id"],
+        "older-fixture",
+        0.50,
         datetime(2026, 1, 1, tzinfo=timezone.utc),
     )
     add_fixture_run(
-        session_factory, tmp_path, paper_id, plan["plan_id"], "fixture-run", 0.9856,
+        session_factory,
+        tmp_path,
+        paper_id,
+        plan["plan_id"],
+        "fixture-run",
+        0.9856,
         datetime(2026, 1, 2, tzinfo=timezone.utc),
     )
 

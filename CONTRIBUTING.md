@@ -2,51 +2,34 @@
 
 ## Get started
 
-1. Clone the repository and enter its root directory.
-2. Follow the Python 3.10 and Node.js setup in [README.md](README.md).
-3. Start the local application with `.\scripts\start.ps1` in PowerShell.
-4. Stop it with `.\scripts\stop.ps1`.
+1. Clone the repository and follow the Quickstart in [README.md](README.md).
+2. Install the dev tools: `pip install -r requirements-dev.txt`.
+3. Start the app with `python run.py` (or `.\scripts\start.ps1` / `scripts/demo.sh`).
 
 ## Before opening a pull request
 
-Run the backend tests from the repository root:
-
-```powershell
-cd backend
-..\.venv\Scripts\python.exe -m pytest tests -q
-cd ..
+```bash
+python -m ruff check backend run.py scripts
+python -m ruff format --check backend run.py scripts
+cd backend && python -m pytest tests -q
 ```
 
-Run the frontend checks:
-
-```powershell
-cd frontend
-npm ci
-npm run lint
-npm run typecheck
-npm run build
-cd ..
-```
-
-The current Next.js version may stop a production build at its security
-advisory gate. Retry once after acknowledging the notice; report the actual
-result rather than treating a stopped build as a pass.
+Tests use in-memory SQLite and write run artefacts to a temporary folder. Runs
+started by tests are tiny real runs labelled as test fixtures; they are never
+reported as results.
 
 ## Branches and pull requests
 
-- Create branches using `feature/<name>` for features,
-  `fix/<name>` for fixes, or `docs/<name>` for documentation.
-- Open pull requests into `main` and describe scope, tests, and any known
-  limitations. If the repository default branch has not yet been changed to
-  `main`, use the current default base branch until maintainers change it.
-- Keep each pull request focused and do not include unrelated generated or
-  local runtime files.
+- Branch names: `feature/<name>`, `fix/<name>`, `docs/<name>`.
+- Describe scope, tests and known limitations. Keep pull requests focused and
+  do not commit local runtime files (`backend/data/`, run folders, `.env`).
 
-## Data and secrets policy
+## Honesty rules (non-negotiable)
 
-Never commit `.env` or real keys, tokens, credentials, or passwords. Use the
-tracked `.env.example` with placeholders for configuration.
+1. Real metrics only: no hard-coded, mocked or invented numbers in code, UI, docs or demo data.
+2. Reference values come from the PDF text. If none is found the verdict is `REFERENCE_UNAVAILABLE`; never fill one in from memory.
+3. Error rate and accuracy are converted explicitly (`error = 1 - accuracy`) and covered by tests.
+4. Only the vetted LeNet-5 entrypoint (`experiments.lenet_mnist.run`) is ever executed. Never run generated code.
+5. Never edit recorded metrics or run folders.
 
-Never edit the recorded metrics or alter them to make a run appear better.
-Scientific results must come from the experiment and retain their actual
-configuration and evidence.
+Never commit `.env` or real keys; use `.env.example`.

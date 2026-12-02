@@ -164,9 +164,7 @@ def ingest_pdf(
     )
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     stored_metadata = {
-        key: value
-        for key, value in metadata.items()
-        if isinstance(value, (str, int, float, bool)) or value is None
+        key: value for key, value in metadata.items() if isinstance(value, (str, int, float, bool)) or value is None
     }
     stored_metadata.update({"pdf_path": str(path), "sha256": digest})
 

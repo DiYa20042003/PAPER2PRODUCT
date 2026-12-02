@@ -1,5 +1,39 @@
 # Paper2Product progress
 
+## Final summary (2026-12-02, before the end-sem evaluation)
+
+**What was built.** A one-command web app (`python run.py`) that takes a research PDF through Upload -> Extract ->
+Plan -> Run -> Verify. Highlights:
+
+- FastAPI backend with Pydantic schemas.
+- Rule-based claim extraction, with an optional Gemini path that is schema-validated, retried 3 times, then falls back
+  to rules. Every claim needs a verbatim quote.
+- A pre-run, evidence-backed planner.
+- A background training job that runs only the vetted LeNet-5 entrypoint, with live per-epoch metrics in SQLite.
+- A per-claim comparator with explicit error/accuracy conversion, `SETUP_MISMATCH` and `REFERENCE_UNAVAILABLE`
+  statuses, and a 60/25/15 score.
+- A static UI with live charts, a report card, Markdown/HTML report downloads, past runs and "load last real run".
+- Dockerfile and compose, ruff-clean code, and central config.
+
+**Real result (M9).** LeNet-5-style CNN, 5 epochs, full MNIST, CPU: test accuracy 98.56%, test error 1.44%.
+vs 0.95%: 0.49 pp, `PARTIALLY_REPRODUCED`, 62.57/100. vs 0.8%: 0.64 pp, `SETUP_MISMATCH`, 54.50.
+See `docs/endsem/results.md`.
+
+**Tests.** `50 passed in 88.08s`; coverage 91% of `app` + `experiments` (pytest-cov). `ruff check` and
+`ruff format --check` pass.
+
+**Known limitations / not done**
+
+- LLM (Gemini) mode was **not run**: no API key on this machine. Only rule-based results exist. The command to produce
+  the LLM comparison is in `docs/endsem/results.md`.
+- Dockerfile and `docker-compose.yml` are **untested**: Docker is not installed on this machine.
+- CI workflow has not run on GitHub yet (unchanged status from before; now backend-only).
+- The model is a LeNet-5-style variant (differences listed in every plan/report). The evidence anchors are specific to
+  the LeNet-5/MNIST profile. Single seed. The score is a heuristic.
+- Comparisons stored before M7 (Oct runs) use the legacy format. They are listed in Past runs, but their report view
+  explains that they need a re-run.
+- Local leftovers of the removed Next.js app (`frontend/node_modules` etc.) are git-ignored and can be deleted by hand.
+
 ## Final-evaluation sprint (2026-12-02)
 
 ### Step 0 audit checklist

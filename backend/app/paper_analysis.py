@@ -13,7 +13,6 @@ from app.config import LLM_CONFIDENCE, RULE_BASED_CONFIDENCE
 from app.llm_provider import configured_provider
 from app.models import Claim, Paper, PaperSection
 
-
 FactKind = Literal["dataset", "metric", "method", "result", "limitation", "table", "other"]
 
 
@@ -64,9 +63,7 @@ class StructuredProvider(Protocol):
     provider_name: str
     model: str
 
-    def generate_structured(
-        self, prompt: str, response_model: type[ProviderFacts]
-    ) -> ProviderFacts: ...
+    def generate_structured(self, prompt: str, response_model: type[ProviderFacts]) -> ProviderFacts: ...
 
 
 def _normalize_quote(value: str) -> str:
@@ -86,15 +83,12 @@ def _sentences(text: str) -> list[str]:
     if current:
         paragraphs.append(current)
     fragments = [
-        fragment.strip()
-        for paragraph in paragraphs
-        for fragment in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", paragraph)
+        fragment.strip() for paragraph in paragraphs for fragment in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", paragraph)
     ]
     return [
         fragment
         for fragment in fragments
-        if 25 <= len(fragment) <= 500
-        and any(character.islower() for character in fragment)
+        if 25 <= len(fragment) <= 500 and any(character.islower() for character in fragment)
     ]
 
 
@@ -133,11 +127,7 @@ def _rule_based_facts(sections: list[PaperSection]) -> list[ExtractedFact]:
         for sentence in _sentences(section.content):
             for kind, pattern in patterns:
                 key = (kind, section.id, sentence)
-                if (
-                    pattern.search(sentence)
-                    and key not in found
-                    and count_by_kind.get(kind, 0) < 40
-                ):
+                if pattern.search(sentence) and key not in found and count_by_kind.get(kind, 0) < 40:
                     found.add(key)
                     count_by_kind[kind] = count_by_kind.get(kind, 0) + 1
                     facts.append(
@@ -156,8 +146,7 @@ def _rule_based_facts(sections: list[PaperSection]) -> list[ExtractedFact]:
 
 def _provider_prompt(title: str, sections: list[PaperSection], retry_note: str = "") -> str:
     paper_text = "\n\n".join(
-        f"[section_id={section.id}; heading={section.heading}]\n{section.content}"
-        for section in sections
+        f"[section_id={section.id}; heading={section.heading}]\n{section.content}" for section in sections
     )
     return (
         "Extract only facts explicitly stated in the supplied research paper. "
@@ -177,7 +166,7 @@ def _extract_provider_facts(
 ) -> ProviderFacts:
     prompt = _provider_prompt(title, sections)
     last_error: Exception | None = None
-    for attempt in range(3):
+    for _attempt in range(3):
         try:
             return provider.generate_structured(prompt, ProviderFacts)
         except (ValueError, ValidationError) as error:
@@ -221,9 +210,7 @@ def _load_paper(session_factory: sessionmaker, paper_id: int) -> tuple[Paper, li
             raise LookupError(f"Paper {paper_id} was not found")
         sections = list(
             session.scalars(
-                select(PaperSection)
-                .where(PaperSection.paper_id == paper_id)
-                .order_by(PaperSection.section_order)
+                select(PaperSection).where(PaperSection.paper_id == paper_id).order_by(PaperSection.section_order)
             )
         )
         if not sections:

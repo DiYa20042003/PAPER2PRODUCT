@@ -13,7 +13,6 @@ from experiments.lenet_mnist.metrics import (
 )
 from experiments.lenet_mnist.model import LeNet5
 
-
 BACKEND_DIRECTORY = Path(__file__).resolve().parents[1]
 PYTHON = sys.executable
 
@@ -96,10 +95,7 @@ def test_smoke_run_writes_real_finite_metrics() -> None:
     assert len(metrics["epochs"]) == 1
     epoch = metrics["epochs"][0]
     assert epoch["epoch"] == 1
-    assert all(
-        math.isfinite(epoch[field])
-        for field in ("train_loss", "training_loss", "test_loss", "test_accuracy")
-    )
+    assert all(math.isfinite(epoch[field]) for field in ("train_loss", "training_loss", "test_loss", "test_accuracy"))
     assert epoch["train_loss"] == epoch["training_loss"]
     assert epoch["training_loss"] > 0
     assert epoch["test_loss"] > 0
@@ -110,5 +106,7 @@ def test_smoke_run_writes_real_finite_metrics() -> None:
     assert len(confusion_matrix) == 10
     assert all(len(row) == 10 for row in confusion_matrix)
     assert sum(map(sum, confusion_matrix)) == metrics["test_samples"]
-    assert sum(confusion_matrix[label][label] for label in range(10)) / metrics["test_samples"] == epoch["test_accuracy"]
+    assert (
+        sum(confusion_matrix[label][label] for label in range(10)) / metrics["test_samples"] == epoch["test_accuracy"]
+    )
     assert (run_directory / "model.pt").stat().st_size > 0

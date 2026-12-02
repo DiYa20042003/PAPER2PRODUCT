@@ -65,9 +65,7 @@ class ComparisonThresholds(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reproduced_max_error_rate_difference: float = Field(default=REPRODUCED_MAX_GAP, ge=0, le=1)
-    partially_reproduced_max_error_rate_difference: float = Field(
-        default=PARTIAL_MAX_GAP, gt=0, le=1
-    )
+    partially_reproduced_max_error_rate_difference: float = Field(default=PARTIAL_MAX_GAP, gt=0, le=1)
     metric_similarity_weight: float = Field(default=SCORE_WEIGHTS["metric"], ge=0, le=1)
     setup_similarity_weight: float = Field(default=SCORE_WEIGHTS["setup"], ge=0, le=1)
     evidence_quality_weight: float = Field(default=SCORE_WEIGHTS["evidence"], ge=0, le=1)
@@ -75,16 +73,9 @@ class ComparisonThresholds(BaseModel):
     @model_validator(mode="after")
     def validate_thresholds_and_weights(self) -> ComparisonThresholds:
         """Reject inverted thresholds and weights that do not sum to 1."""
-        if (
-            self.reproduced_max_error_rate_difference
-            > self.partially_reproduced_max_error_rate_difference
-        ):
+        if self.reproduced_max_error_rate_difference > self.partially_reproduced_max_error_rate_difference:
             raise ValueError("reproduced threshold cannot exceed partially reproduced threshold")
-        total = (
-            self.metric_similarity_weight
-            + self.setup_similarity_weight
-            + self.evidence_quality_weight
-        )
+        total = self.metric_similarity_weight + self.setup_similarity_weight + self.evidence_quality_weight
         if not math.isclose(total, 1.0, rel_tol=0, abs_tol=1e-9):
             raise ValueError("score weights must sum to 1")
         return self
@@ -108,9 +99,7 @@ def confidence_label(evidence_quality: float | None) -> str:
     return "lower"
 
 
-def weighted_score(
-    metric: float, setup: float, evidence: float, policy: ComparisonThresholds
-) -> float:
+def weighted_score(metric: float, setup: float, evidence: float, policy: ComparisonThresholds) -> float:
     """Return the 0-100 score, rounded half-up to two decimals."""
     total = Decimal("100") * (
         Decimal(str(policy.metric_similarity_weight)) * Decimal(str(metric))
@@ -120,9 +109,7 @@ def weighted_score(
     return float(total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
-def claim_status(
-    gap: float, setup_checks: list[SetupCheck], policy: ComparisonThresholds
-) -> Status:
+def claim_status(gap: float, setup_checks: list[SetupCheck], policy: ComparisonThresholds) -> Status:
     """Decide the status for one claim from its gap and applicable setup checks."""
     if any(check.claim_defining and check.matches is False for check in setup_checks):
         return "SETUP_MISMATCH"
@@ -204,11 +191,7 @@ def compare_reproduction(
             raise LookupError(f"Reproduction plan {plan_id} was not found")
         plan = json.loads(plan_row.content_json)
         paper = session.get(Paper, plan_row.paper_id)
-        sections = list(
-            session.scalars(
-                select(PaperSection).where(PaperSection.paper_id == plan_row.paper_id)
-            )
-        )
+        sections = list(session.scalars(select(PaperSection).where(PaperSection.paper_id == plan_row.paper_id)))
         if experiment_id is None:
             linked = session.scalar(
                 select(Experiment)
@@ -241,9 +224,7 @@ def compare_reproduction(
     try:
         run_metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
         run_config = (
-            json.loads(config_path.read_text(encoding="utf-8"))
-            if config_path and config_path.is_file()
-            else {}
+            json.loads(config_path.read_text(encoding="utf-8")) if config_path and config_path.is_file() else {}
         )
     except (OSError, json.JSONDecodeError) as error:
         return _blocked(session_factory, report, [f"Run artefacts could not be read: {error}"])
@@ -352,9 +333,7 @@ def compare_reproduction(
                 f"but {len(differences)} setup difference(s) remain."
             )
         else:
-            rationale = (
-                f"Gap exceeds {policy.partially_reproduced_max_error_rate_difference * 100:g} pp."
-            )
+            rationale = f"Gap exceeds {policy.partially_reproduced_max_error_rate_difference * 100:g} pp."
         claim_reports.append(
             {
                 "key": claim["key"],

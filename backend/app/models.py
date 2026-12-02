@@ -27,12 +27,8 @@ class Paper(Base):
     understanding_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="INGESTED")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-    sections: Mapped[list["PaperSection"]] = relationship(
-        back_populates="paper", cascade="all, delete-orphan"
-    )
-    claims: Mapped[list["Claim"]] = relationship(
-        back_populates="paper", cascade="all, delete-orphan"
-    )
+    sections: Mapped[list["PaperSection"]] = relationship(back_populates="paper", cascade="all, delete-orphan")
+    claims: Mapped[list["Claim"]] = relationship(back_populates="paper", cascade="all, delete-orphan")
 
 
 class PaperSection(Base):
@@ -53,9 +49,7 @@ class Claim(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     paper_id: Mapped[int] = mapped_column(ForeignKey("papers.id", ondelete="CASCADE"))
-    section_id: Mapped[int | None] = mapped_column(
-        ForeignKey("paper_sections.id", ondelete="SET NULL"), nullable=True
-    )
+    section_id: Mapped[int | None] = mapped_column(ForeignKey("paper_sections.id", ondelete="SET NULL"), nullable=True)
     claim_type: Mapped[str] = mapped_column(String(64), default="other")
     statement: Mapped[str] = mapped_column(Text)
     evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -81,12 +75,8 @@ class Experiment(Base):
     __tablename__ = "experiments"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    paper_id: Mapped[int | None] = mapped_column(
-        ForeignKey("papers.id", ondelete="SET NULL"), nullable=True
-    )
-    plan_id: Mapped[int | None] = mapped_column(
-        ForeignKey("reproduction_plans.id", ondelete="SET NULL"), nullable=True
-    )
+    paper_id: Mapped[int | None] = mapped_column(ForeignKey("papers.id", ondelete="SET NULL"), nullable=True)
+    plan_id: Mapped[int | None] = mapped_column(ForeignKey("reproduction_plans.id", ondelete="SET NULL"), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="QUEUED")
     command_json: Mapped[str] = mapped_column(Text, default="[]")
     timeout_seconds: Mapped[float] = mapped_column(Float, default=3600)
@@ -103,9 +93,7 @@ class Metric(Base):
     __tablename__ = "metrics"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    experiment_id: Mapped[str] = mapped_column(
-        ForeignKey("experiments.id", ondelete="CASCADE"), index=True
-    )
+    experiment_id: Mapped[str] = mapped_column(ForeignKey("experiments.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(128))
     value: Mapped[float] = mapped_column(Float)
     epoch: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -115,9 +103,7 @@ class ExperimentLog(Base):
     __tablename__ = "logs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    experiment_id: Mapped[str] = mapped_column(
-        ForeignKey("experiments.id", ondelete="CASCADE"), index=True
-    )
+    experiment_id: Mapped[str] = mapped_column(ForeignKey("experiments.id", ondelete="CASCADE"), index=True)
     stream: Mapped[str] = mapped_column(String(16))
     message: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
@@ -127,9 +113,7 @@ class Artifact(Base):
     __tablename__ = "artifacts"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    experiment_id: Mapped[str] = mapped_column(
-        ForeignKey("experiments.id", ondelete="CASCADE"), index=True
-    )
+    experiment_id: Mapped[str] = mapped_column(ForeignKey("experiments.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str] = mapped_column(String(32))
     path: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
@@ -142,9 +126,7 @@ class ReproducibilityScore(Base):
     experiment_id: Mapped[str | None] = mapped_column(
         ForeignKey("experiments.id", ondelete="CASCADE"), nullable=True, index=True
     )
-    plan_id: Mapped[int | None] = mapped_column(
-        ForeignKey("reproduction_plans.id", ondelete="CASCADE"), nullable=True
-    )
+    plan_id: Mapped[int | None] = mapped_column(ForeignKey("reproduction_plans.id", ondelete="CASCADE"), nullable=True)
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
     status: Mapped[str] = mapped_column(String(32))
     explanation_json: Mapped[str] = mapped_column(Text, default="{}")

@@ -83,12 +83,8 @@ def load_datasets(
 ) -> tuple[Any, Any]:
     """Load torchvision MNIST, optionally truncated to the first N examples."""
     transform = transforms.ToTensor()
-    train_dataset = datasets.MNIST(
-        root=str(DATA_DIRECTORY), train=True, download=True, transform=transform
-    )
-    test_dataset = datasets.MNIST(
-        root=str(DATA_DIRECTORY), train=False, download=True, transform=transform
-    )
+    train_dataset = datasets.MNIST(root=str(DATA_DIRECTORY), train=True, download=True, transform=transform)
+    test_dataset = datasets.MNIST(root=str(DATA_DIRECTORY), train=False, download=True, transform=transform)
     if max_train_samples is not None:
         train_dataset = Subset(train_dataset, range(min(max_train_samples, len(train_dataset))))
     if max_test_samples is not None:
@@ -124,9 +120,7 @@ def train_epoch(
         loss_sum += loss.item() * batch_size
         correct += (logits.argmax(dim=1) == labels).sum().item()
         total += batch_size
-        if on_progress is not None and (
-            batch_index % report_every == 0 or batch_index == batches
-        ):
+        if on_progress is not None and (batch_index % report_every == 0 or batch_index == batches):
             on_progress(batch_index, batches)
     return calculate_metrics(loss_sum, correct, total)
 
@@ -159,9 +153,7 @@ def evaluate(
         total += batch_size
     return {
         **calculate_metrics(loss_sum, correct, total),
-        "confusion_matrix": calculate_confusion_matrix(
-            actual_labels, predicted_labels
-        ),
+        "confusion_matrix": calculate_confusion_matrix(actual_labels, predicted_labels),
     }
 
 
@@ -214,9 +206,7 @@ def run_experiment(args: argparse.Namespace) -> Path:
             torch.save(model.state_dict(), model_path)
 
             log_line(log_file, f"run_id={run_id} status=running device={device_name}")
-            train_dataset, test_dataset = load_datasets(
-                args.max_train_samples, args.max_test_samples
-            )
+            train_dataset, test_dataset = load_datasets(args.max_train_samples, args.max_test_samples)
             metrics["training_samples"] = len(train_dataset)
             metrics["test_samples"] = len(test_dataset)
             log_line(
@@ -225,9 +215,7 @@ def run_experiment(args: argparse.Namespace) -> Path:
                 f"test_samples={len(test_dataset)} epochs={args.epochs} "
                 f"batch_size={args.batch_size} lr={args.lr} optimizer=Adam",
             )
-            train_loader = DataLoader(
-                train_dataset, batch_size=args.batch_size, shuffle=True
-            )
+            train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
             test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False)
 
             criterion = nn.CrossEntropyLoss()
@@ -240,9 +228,7 @@ def run_experiment(args: argparse.Namespace) -> Path:
                         f"progress epoch={epoch}/{args.epochs} batch={batch}/{batches}",
                     )
 
-                training = train_epoch(
-                    model, train_loader, criterion, optimizer, device, report_progress
-                )
+                training = train_epoch(model, train_loader, criterion, optimizer, device, report_progress)
                 testing = evaluate(model, test_loader, criterion, device)
                 epoch_metrics = {
                     "epoch": epoch,

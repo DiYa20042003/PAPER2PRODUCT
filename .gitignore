@@ -23,3 +23,8 @@ local-backups/*.zip
 !**/.env.example
 # Leftovers of the removed Next.js frontend
 frontend/
+.venv/
+.coverage
+htmlcov/
+.ruff_cache/
+*.sqlite3

@@ -82,9 +82,7 @@ async def lifespan(application: FastAPI):
     factory = application.dependency_overrides.get(get_session_factory, get_session_factory)()
     initialize_database(factory.kw.get("bind") or engine)
     with factory() as session:
-        for experiment in session.scalars(
-            select(Experiment).where(Experiment.status.in_(ACTIVE_STATUSES))
-        ):
+        for experiment in session.scalars(select(Experiment).where(Experiment.status.in_(ACTIVE_STATUSES))):
             experiment.status = "FAILED"
             experiment.error = "The server restarted while this run was active."
             experiment.finished_at = datetime.now(timezone.utc)
@@ -161,8 +159,7 @@ def _paper_payload(session: Session, paper: Paper) -> dict[str, Any]:
         "status": paper.status,
         "created_at": _iso(paper.created_at) or "",
         "sections": [
-            {"id": s.id, "heading": s.heading, "page_start": s.page_start, "page_end": s.page_end}
-            for s in sections
+            {"id": s.id, "heading": s.heading, "page_start": s.page_start, "page_end": s.page_end} for s in sections
         ],
         "analyzed": bool(paper.understanding_json),
         "latest_plan_id": plan.id if plan else None,
@@ -172,9 +169,7 @@ def _paper_payload(session: Session, paper: Paper) -> dict[str, Any]:
 
 def _analysis_payload(session: Session, paper: Paper) -> dict[str, Any]:
     understanding = json.loads(paper.understanding_json or "{}")
-    sections = {
-        s.id: s for s in session.scalars(select(PaperSection).where(PaperSection.paper_id == paper.id))
-    }
+    sections = {s.id: s for s in session.scalars(select(PaperSection).where(PaperSection.paper_id == paper.id))}
     claims = []
     for claim in session.scalars(select(Claim).where(Claim.paper_id == paper.id).order_by(Claim.id)):
         section = sections.get(claim.section_id) if claim.section_id else None
@@ -319,9 +314,7 @@ def execute_run_and_compare(
     logger.info("run_finished run_id=%s status=%s", experiment_id, status)
     if status == "COMPLETED":
         report = compare_reproduction(session_factory, plan_id, experiment_id=experiment_id)
-        logger.info(
-            "comparison_saved run_id=%s verdict=%s score=%s", experiment_id, report["status"], report["score"]
-        )
+        logger.info("comparison_saved run_id=%s verdict=%s score=%s", experiment_id, report["status"], report["score"])
 
 
 def _build_report(session: Session, paper_id: int, run_id: str | None) -> dict[str, Any]:
@@ -343,10 +336,13 @@ def _build_report(session: Session, paper_id: int, run_id: str | None) -> dict[s
         None,
     )
     if row is None:
-        raise HTTPException(
-            status_code=409,
-            detail="No completed run has been compared for this paper yet. Run the experiment first.",
+        legacy = session.execute(query.limit(1)).first()
+        detail = (
+            "This run was scored by the pre-M7 comparator (legacy format). Run the pipeline again for a per-claim report."
+            if legacy
+            else "No completed run has been compared for this paper yet. Run the experiment first."
         )
+        raise HTTPException(status_code=409, detail=detail)
     score, experiment = row
     comparison = json.loads(score.explanation_json)
     plan_row = session.get(ReproductionPlan, comparison["plan_id"])
@@ -578,12 +574,16 @@ def get_run(
         if experiment is None:
             raise HTTPException(status_code=404, detail=f"Run {run_id} was not found.")
         epochs: dict[int, dict[str, Any]] = {}
-        for metric in session.scalars(
-            select(Metric).where(Metric.experiment_id == run_id, Metric.epoch.is_not(None))
-        ):
+        for metric in session.scalars(select(Metric).where(Metric.experiment_id == run_id, Metric.epoch.is_not(None))):
             row = epochs.setdefault(
                 metric.epoch,
-                {"epoch": metric.epoch, "train_loss": None, "train_accuracy": None, "test_loss": None, "test_accuracy": None},
+                {
+                    "epoch": metric.epoch,
+                    "train_loss": None,
+                    "train_accuracy": None,
+                    "test_loss": None,
+                    "test_accuracy": None,
+                },
             )
             key = "train_loss" if metric.name == "training_loss" else metric.name
             if key in row:

@@ -47,9 +47,7 @@ def test_pdf_ingestion_persists_metadata_and_page_sections(tmp_path) -> None:
         paper = session.get(Paper, paper_id)
         sections = list(
             session.scalars(
-                select(PaperSection)
-                .where(PaperSection.paper_id == paper_id)
-                .order_by(PaperSection.section_order)
+                select(PaperSection).where(PaperSection.paper_id == paper_id).order_by(PaperSection.section_order)
             )
         )
         assert paper is not None
