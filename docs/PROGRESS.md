@@ -59,6 +59,23 @@ Audit run on 2026-12-02: read every backend module, ran the existing suite
 - Trade-off: the evidence anchors are specific to the vetted LeNet-5/MNIST profile. Another MNIST paper is planned
   with "Not identified" checks; a non-MNIST paper is BLOCKED.
 
+### M8 - frontend + report view (2026-12-02)
+
+- Static HTML/CSS/vanilla JS in `backend/app/static/`, served by FastAPI at `/`; Chart.js 4.4.7 (MIT) vendored
+  from the npm registry so the demo works offline. One command starts everything: `python run.py`.
+- 5-step stepper (Upload -> Extract -> Plan -> Run -> Verify) with deep links (`#paper=..&run=..&step=..`).
+  Upload: drag-and-drop, title, page count, sections. Claims: verbatim quotes with highlighted numbers, section/pages,
+  confidence and llm/rule_based badges, filters (repeated sentences from rule-based extraction are grouped).
+  Plan: experiment, reference claims with conversion, setup checks with PDF quotes, blockers. Run: progress bar,
+  loss/accuracy charts and epoch table updated by polling, scrolling log, friendly failure box. Verify: per-claim
+  reference vs measured with error/accuracy conversion, gap in pp, status, confidence, 60/25/15 score bar,
+  Markdown and printable HTML downloads, past runs from SQLite, "Load last real run" with an archive banner.
+- The Next.js frontend, `stop.ps1` and the CI frontend job were removed (Next 16.4.0 had 18 npm advisories). The old UI
+  is still in git history and the `v0.2-deploy` tag. Local ignored leftovers in `frontend/` (node_modules) can be deleted.
+- Browser check: `scripts/capture_screenshots.py` drove the full flow in headless Edge against a scratch database
+  (real PDF, quick 6,000/2,000 run) with no console errors.
+- Tests: **49 passed in 71.67s** (adds a test that `/` serves the UI).
+
 ## History before the final-evaluation sprint
 
 The entries below describe the earlier implementation (Next.js frontend, `/experiments` API). They are kept for the record; numbers quoted there come from runs recorded at the time.

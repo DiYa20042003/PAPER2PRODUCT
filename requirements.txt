@@ -1,11 +1,12 @@
+# Runtime dependencies (pinned). CPU builds of PyTorch come from the extra index.
 --extra-index-url https://download.pytorch.org/whl/cpu
 
 torch==2.11.0+cpu
 torchvision==0.26.0+cpu
 fastapi==0.135.1
-pytest==8.4.2
+starlette==1.7.0
+pydantic==2.13.5
+uvicorn==0.34.0
 SQLAlchemy==2.0.44
 PyMuPDF==1.26.7
 python-multipart==0.0.20
-httpx2==2.13.1
-uvicorn==0.34.0

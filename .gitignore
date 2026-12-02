@@ -21,3 +21,5 @@ local-backups/*.zip
 **/.env
 **/.env.*
 !**/.env.example
+# Leftovers of the removed Next.js frontend
+frontend/

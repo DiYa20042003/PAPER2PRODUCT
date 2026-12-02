@@ -192,3 +192,11 @@ def test_openapi_and_cors(api_client) -> None:
     )
     assert preflight.status_code == 200
     assert preflight.headers["access-control-allow-origin"] == "http://localhost:8000"
+
+
+def test_frontend_is_served_at_root(api_client) -> None:
+    page = api_client.get("/")
+    assert page.status_code == 200
+    assert "Paper2Product" in page.text and "papers say it, we check it" in page.text
+    assert api_client.get("/app.js").status_code == 200
+    assert api_client.get("/vendor/chart.umd.min.js").status_code == 200
