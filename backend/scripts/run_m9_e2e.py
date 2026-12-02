@@ -1,278 +1,149 @@
-"""Run the complete five-epoch LeCun reproduction through the live API."""
+"""M9: run the full pipeline on a PDF through the live API and save the evidence.
+
+    python backend/scripts/run_m9_e2e.py --api http://127.0.0.1:8000 \
+        --pdf backend/data/papers/lecun98.pdf --extract-mode rule_based --out docs/endsem/m9
+
+Steps: POST /papers -> POST /papers/{id}/analyze -> POST /papers/{id}/plan ->
+POST /papers/{id}/run (full) -> poll GET /runs/{id} -> GET /papers/{id}/report.
+Writes report.json, report.md, run.json and plan.json to --out. Only the
+standard library is used so it runs from any Python environment.
+"""
+
+from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 import time
+import uuid
 from pathlib import Path
+from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-from typing import Any
 
 
-BACKEND_DIRECTORY = Path(__file__).resolve().parents[1]
-DEFAULT_PDF = BACKEND_DIRECTORY / "data" / "papers" / "lecun98.pdf"
-REQUIRED_REPORT_SENTENCE = (
-    "Mid-sem reproduction configuration differs from the original experimental setup."
-)
-
-
-def normalize_source_text(text: str) -> str:
-    return " ".join(text.split())
-
-
-def api_request(
-    base_url: str,
+def call(
+    base: str,
     path: str,
     *,
     method: str = "GET",
-    body: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    payload = json.dumps(body).encode("utf-8") if body is not None else None
-    headers = {"Content-Type": "application/json"} if payload is not None else {}
-    request = Request(f"{base_url}{path}", data=payload, headers=headers, method=method)
+    body: bytes | None = None,
+    headers: dict[str, str] | None = None,
+    raw: bool = False,
+) -> Any:
+    """Send one request and return parsed JSON (or text with ``raw``)."""
+    request = Request(f"{base}{path}", data=body, headers=headers or {}, method=method)
     try:
-        with urlopen(request, timeout=120) as response:
-            return json.loads(response.read().decode("utf-8"))
+        with urlopen(request, timeout=600) as response:
+            text = response.read().decode("utf-8")
     except HTTPError as error:
-        detail = error.read().decode("utf-8", errors="replace")
-        raise RuntimeError(
-            f"API {method} {path} returned HTTP {error.code}: {detail}"
-        ) from error
+        raise SystemExit(f"{method} {path} -> HTTP {error.code}: {error.read().decode('utf-8', 'replace')}") from None
     except URLError as error:
-        raise RuntimeError(f"API {method} {path} failed: {error.reason}") from error
+        raise SystemExit(f"{method} {path} failed: {error.reason}. Is the server running?") from None
+    return text if raw else json.loads(text)
 
 
-def stream_experiment(
-    base_url: str,
-    experiment: dict[str, Any],
-) -> dict[str, Any]:
-    experiment_id = experiment["id"]
-    cursor = 0
-    status = experiment["status"]
-    latest = experiment
-    print(f"experiment_id={experiment_id} initial_status={status}", flush=True)
-    while status in {"QUEUED", "RUNNING"}:
-        logs = api_request(
-            base_url,
-            f"/experiments/{experiment_id}/logs?after_id={cursor}",
-        )["logs"]
-        for line in logs:
-            print(line["message"], flush=True)
-            cursor = max(cursor, line["id"])
-        latest = api_request(base_url, f"/experiments/{experiment_id}")
-        status = latest["status"]
-        if status in {"QUEUED", "RUNNING"}:
-            time.sleep(2)
+def post_json(base: str, path: str, payload: dict[str, Any]) -> Any:
+    """POST a JSON body."""
+    return call(
+        base, path, method="POST", body=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}
+    )
 
-    while True:
-        final_logs = api_request(
-            base_url,
-            f"/experiments/{experiment_id}/logs?after_id={cursor}",
-        )["logs"]
-        if not final_logs:
-            break
-        for line in final_logs:
-            print(line["message"], flush=True)
-            cursor = max(cursor, line["id"])
 
-    if status != "COMPLETED":
-        detail = latest.get("error") or f"experiment ended with status {status}"
-        raise RuntimeError(detail)
-    return latest
+def upload(base: str, pdf: Path) -> dict[str, Any]:
+    """POST a PDF as multipart/form-data."""
+    boundary = uuid.uuid4().hex
+    body = (
+        (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{pdf.name}"\r\n'
+            "Content-Type: application/pdf\r\n\r\n"
+        ).encode()
+        + pdf.read_bytes()
+        + f"\r\n--{boundary}--\r\n".encode()
+    )
+    return call(
+        base, "/papers", method="POST", body=body, headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}
+    )
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--api-url",
-        default="http://127.0.0.1:8000",
-        help="Base URL of the running PAPER2PRODUCT API",
-    )
-    parser.add_argument(
-        "--pdf",
-        type=Path,
-        default=DEFAULT_PDF,
-        help="Path to the downloaded LeCun et al. paper PDF",
-    )
+    """Run the pipeline and save its outputs."""
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--api", default="http://127.0.0.1:8000")
+    parser.add_argument("--pdf", type=Path, default=Path("backend/data/papers/lecun98.pdf"))
+    parser.add_argument("--extract-mode", choices=("auto", "rule_based"), default="auto")
+    parser.add_argument("--run-mode", choices=("full", "quick"), default="full")
+    parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    base_url = args.api_url.rstrip("/")
-    pdf_path = args.pdf.expanduser().resolve()
-    if not pdf_path.is_file():
-        raise FileNotFoundError(f"Required reference PDF was not found: {pdf_path}")
+    args.out.mkdir(parents=True, exist_ok=True)
+    base = args.api.rstrip("/")
 
-    paper = api_request(
-        base_url,
-        "/papers/ingest",
-        method="POST",
-        body={"source_type": "local", "source_ref": str(pdf_path)},
-    )
-    paper_id = paper["id"]
-    print(f"ingested paper_id={paper_id} title={paper['title']}", flush=True)
-
-    understanding = api_request(
-        base_url, f"/papers/{paper_id}/analyze", method="POST", body={}
-    )
-    claims = api_request(base_url, f"/papers/{paper_id}/claims")["claims"]
-    if not claims or not all(claim["supported"] for claim in claims):
-        raise RuntimeError("Paper analysis produced no supported source-backed claims.")
+    health = call(base, "/health")
+    print(f"health llm_configured={health['llm_configured']}", flush=True)
+    paper = upload(base, args.pdf)
+    print(f"paper_id={paper['paper_id']} pages={paper['page_count']} sections={len(paper['sections'])}", flush=True)
+    analysis = post_json(base, f"/papers/{paper['paper_id']}/analyze", {"mode": args.extract_mode})
     print(
-        f"analysis method={understanding['extraction_method']} "
-        f"confidence={understanding['confidence_level']} "
-        f"supported_claims={len(claims)}",
+        f"extraction={analysis['extraction_method']} model={analysis['model']} "
+        f"claims={len(analysis['claims'])} dropped={analysis['unsupported_count']}",
         flush=True,
     )
-
-    plan = api_request(
-        base_url, f"/papers/{paper_id}/plan", method="POST", body={}
-    )
-    if plan["status"] != "READY":
-        raise RuntimeError(f"Reproduction plan is {plan['status']}: {plan['blockers']}")
-    if not plan["differences"]:
-        raise RuntimeError("Expected the reproduction plan to record setup differences.")
+    plan = post_json(base, f"/papers/{paper['paper_id']}/plan", {})
     print(
         f"plan_id={plan['plan_id']} status={plan['status']} "
-        f"setup_differences={len(plan['differences'])}",
+        f"references={[(c['key'], c['error_percent']) for c in plan['reference_claims']]} "
+        f"differences={[d['dimension'] for d in plan['differences']]}",
         flush=True,
     )
+    if plan["status"] != "READY":
+        print(f"blocked: {plan['blockers']}", flush=True)
+        return 2
+    started = post_json(base, f"/papers/{paper['paper_id']}/run", {"mode": args.run_mode})
+    run_id = started["run_id"]
+    print(f"run_id={run_id} mode={started['mode']}", flush=True)
 
-    experiment = api_request(
-        base_url,
-        "/experiments",
-        method="POST",
-        body={
-            "paper_id": paper_id,
-            "plan_id": plan["plan_id"],
-            "epochs": 5,
-            "timeout_seconds": 7200,
-        },
+    cursor = 0
+    while True:
+        run = call(base, f"/runs/{run_id}?after_log_id={cursor}")
+        for line in run["logs"]:
+            if "progress" not in line["message"]:
+                print(f"  {line['message']}", flush=True)
+        cursor = run["next_log_id"]
+        if run["status"] in ("done", "failed"):
+            break
+        time.sleep(3)
+    full_run = call(base, f"/runs/{run_id}")
+    if run["status"] != "done":
+        print(f"run failed: {run['error']}", flush=True)
+        return 1
+
+    report = call(base, f"/papers/{paper['paper_id']}/report?run_id={run_id}")
+    markdown = call(base, f"/papers/{paper['paper_id']}/report.md?run_id={run_id}", raw=True)
+    for name, payload in (
+        ("report.json", report),
+        ("run.json", full_run),
+        ("plan.json", plan),
+        (
+            "analysis_summary.json",
+            {k: v for k, v in analysis.items() if k != "claims"} | {"claims": len(analysis["claims"])},
+        ),
+    ):
+        (args.out / name).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (args.out / "report.md").write_text(markdown, encoding="utf-8")
+    comparison = report["comparison"]
+    print(
+        f"verdict={comparison['status']} score={comparison['score']} confidence={comparison['confidence']}", flush=True
     )
-    final_experiment = stream_experiment(base_url, experiment)
-    metrics_path = Path(final_experiment["metrics_path"])
-    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
-    epochs = metrics.get("epochs")
-    if (
-        metrics.get("status") != "completed"
-        or not isinstance(epochs, list)
-        or len(epochs) != 5
-        or not all(
-            isinstance(epoch.get(key), (int, float))
-            and math.isfinite(epoch[key])
-            and (
-                epoch[key] >= 0
-                if key != "test_accuracy"
-                else 0 <= epoch[key] <= 1
-            )
-            for epoch in epochs
-            for key in ("train_loss", "training_loss", "test_loss", "test_accuracy")
+    for claim in comparison["claims"]:
+        print(
+            f"  {claim['label']}: paper {claim['reference']['error_percent']}% vs ours "
+            f"{comparison['measured']['test_error_percent']}% -> gap {claim['gap_pp']} pp, "
+            f"{claim['status']}, score {claim['score']}",
+            flush=True,
         )
-        or metrics.get("training_samples") != 60000
-        or metrics.get("test_samples") != 10000
-    ):
-        raise RuntimeError("The persisted experiment metrics failed validation.")
-    final_epoch = epochs[-1]
-    confusion_matrix = metrics.get("confusion_matrix")
-    if (
-        not isinstance(confusion_matrix, list)
-        or len(confusion_matrix) != 10
-        or any(not isinstance(row, list) or len(row) != 10 for row in confusion_matrix)
-        or any(
-            not isinstance(value, int) or value < 0
-            for row in confusion_matrix
-            for value in row
-        )
-        or sum(map(sum, confusion_matrix)) != metrics["test_samples"]
-        or sum(confusion_matrix[label][label] for label in range(10))
-        != round(metrics["final_test_accuracy"] * metrics["test_samples"])
-        or metrics.get("final_test_accuracy") != final_epoch["test_accuracy"]
-        or metrics.get("final_test_loss") != final_epoch["test_loss"]
-        or not math.isfinite(metrics.get("execution_time_seconds", float("nan")))
-        or not metrics.get("device")
-        or not metrics.get("torch_version")
-    ):
-        raise RuntimeError("The final metrics export is incomplete or inconsistent.")
-    print(
-        f"experiment_status={final_experiment['status']} "
-        f"epochs={len(epochs)} training_samples={metrics['training_samples']} "
-        f"test_samples={metrics['test_samples']} device={metrics['device']}",
-        flush=True,
-    )
-
-    comparison = api_request(
-        base_url, f"/plans/{plan['plan_id']}/compare", method="POST", body={}
-    )
-    if comparison.get("experiment_id") != final_experiment["id"]:
-        raise RuntimeError("Comparison did not use the completed five-epoch experiment.")
-    if comparison.get("score") is None or not math.isfinite(comparison["score"]):
-        raise RuntimeError("Comparison did not persist a finite evidence score.")
-    report = api_request(base_url, f"/papers/{paper_id}/report")
-    persisted_comparison = report.get("comparison")
-    if (
-        not persisted_comparison
-        or persisted_comparison.get("comparison_id") != comparison["comparison_id"]
-        or persisted_comparison.get("experiment_id") != final_experiment["id"]
-    ):
-        raise RuntimeError("The paper report does not contain the persisted comparison.")
-    if REQUIRED_REPORT_SENTENCE not in persisted_comparison["rationale"]:
-        raise RuntimeError("The required setup-difference sentence is missing from the report.")
-
-    detail = api_request(base_url, f"/papers/{paper_id}")
-    baseline = comparison["evidence"]["paper_baseline"]
-    source_section = next(
-        (section for section in detail["sections"] if section["id"] == baseline["section_id"]),
-        None,
-    )
-    if (
-        source_section is None
-        or normalize_source_text(baseline["quote"])
-        not in normalize_source_text(source_section["content"])
-    ):
-        raise RuntimeError("Reference evidence did not match the extracted source section.")
-    accuracy_percent = baseline["accuracy_percent_derived"]
-    observed_percent = comparison["evidence"]["observed_run"]["test_accuracy_percent"]
-    print(
-        f"reference_section={baseline['section_heading']} "
-        f"pages={source_section['page_start']}-{source_section['page_end']}",
-        flush=True,
-    )
-    print(f"reference_quote={baseline['quote']}", flush=True)
-    print(
-        f"reference_error_rate={baseline['error_rate_percent']}% "
-        f"derived_accuracy={accuracy_percent}% "
-        f"conversion={baseline['conversion']}",
-        flush=True,
-    )
-    print(
-        f"verdict={comparison['status']} observed_accuracy={observed_percent}% "
-        f"absolute_difference={comparison['metrics']['error_rate_absolute_difference_percentage_points']} "
-        "percentage_points",
-        flush=True,
-    )
-    print(
-        f"score={comparison['score']} components={json.dumps(comparison['score_components'], sort_keys=True)} "
-        f"weights={json.dumps({key: comparison['thresholds'][f'{key}_weight'] for key in ('metric_similarity', 'setup_similarity', 'evidence_quality')}, sort_keys=True)}",
-        flush=True,
-    )
-    print("metrics.json:")
-    print(json.dumps(metrics, indent=2, ensure_ascii=False))
-    print(
-        "report_sentence="
-        + REQUIRED_REPORT_SENTENCE
-    )
-    print(
-        "E2E completed: "
-        f"paper_id={paper_id} plan_id={plan['plan_id']} "
-        f"experiment_id={final_experiment['id']} "
-        f"comparison_id={comparison['comparison_id']}",
-        flush=True,
-    )
+    print(f"saved to {args.out}", flush=True)
     return 0
 
 
 if __name__ == "__main__":
-    try:
-        raise SystemExit(main())
-    except Exception as error:
-        print(f"E2E failed: {error}", file=sys.stderr, flush=True)
-        raise SystemExit(1) from error
+    sys.exit(main())

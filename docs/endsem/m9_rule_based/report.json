@@ -1,0 +1,502 @@
+{
+  "paper": {
+    "paper_id": 4,
+    "title": "Gradient-based learning applied to document recognition",
+    "authors": [
+      "Yann Lecun",
+      "Léon Bottou",
+      "Yoshua Bengio",
+      "Patrick Haffner"
+    ],
+    "page_count": 48,
+    "source_ref": "lecun98.pdf"
+  },
+  "extraction": {
+    "method": "rule_based",
+    "model": null,
+    "confidence_level": "lower",
+    "confidence_score": 0.35,
+    "claims": 120
+  },
+  "plan": {
+    "plan_id": 11,
+    "status": "READY",
+    "differences": [
+      "Input size",
+      "Activation",
+      "C3 connectivity",
+      "Output layer",
+      "Training procedure",
+      "Training distortions (distorted-data claim)"
+    ],
+    "blockers": [],
+    "experiment": {
+      "entrypoint": "experiments.lenet_mnist.run",
+      "model": "LeNet-5-style variant",
+      "model_spec": {
+        "name": "LeNet-5-style variant",
+        "input_shape": [
+          1,
+          28,
+          28
+        ],
+        "layers": [
+          "Conv2d(1, 6, kernel_size=5) + ReLU",
+          "AvgPool2d(kernel_size=2, stride=2)",
+          "Conv2d(6, 16, kernel_size=5) + ReLU",
+          "AvgPool2d(kernel_size=2, stride=2)",
+          "Flatten",
+          "Linear(256, 120) + ReLU",
+          "Linear(120, 84) + ReLU",
+          "Linear(84, 10)"
+        ]
+      },
+      "dataset": "torchvision.datasets.MNIST",
+      "preprocessing": "torchvision.transforms.ToTensor(); no additional augmentation",
+      "epochs": 5,
+      "batch_size": 64,
+      "learning_rate": 0.001,
+      "optimizer": "Adam",
+      "device": "auto",
+      "max_train_samples": null,
+      "max_test_samples": null,
+      "seed": 42
+    }
+  },
+  "run": {
+    "run_id": "48d193c1-5ac9-47d1-9687-0ae1a2370625",
+    "paper_id": 4,
+    "paper_title": "Gradient-based learning applied to document recognition",
+    "plan_id": 11,
+    "status": "done",
+    "mode": "full",
+    "full_dataset": true,
+    "started_at": "2026-12-02T16:40:58.452961+00:00",
+    "finished_at": "2026-12-02T16:46:47.015825+00:00",
+    "duration_seconds": 348.6,
+    "final_test_accuracy": 0.9856,
+    "verdict": "PARTIALLY_REPRODUCED",
+    "score": 62.57,
+    "error": null
+  },
+  "artifacts": {
+    "metrics": "/runs/48d193c1-5ac9-47d1-9687-0ae1a2370625/artifacts/metrics.json",
+    "config": "/runs/48d193c1-5ac9-47d1-9687-0ae1a2370625/artifacts/config.json",
+    "log": "/runs/48d193c1-5ac9-47d1-9687-0ae1a2370625/artifacts/log.txt",
+    "model": "/runs/48d193c1-5ac9-47d1-9687-0ae1a2370625/artifacts/model.pt"
+  },
+  "comparison": {
+    "comparison_id": 12,
+    "plan_id": 11,
+    "paper_id": 4,
+    "experiment_id": "48d193c1-5ac9-47d1-9687-0ae1a2370625",
+    "status": "PARTIALLY_REPRODUCED",
+    "score": 62.57,
+    "confidence": "medium",
+    "score_components": {
+      "metric_similarity": 0.755,
+      "setup_similarity": 0.28571429,
+      "evidence_quality": 0.675
+    },
+    "thresholds": {
+      "reproduced_max_error_rate_difference": 0.005,
+      "partially_reproduced_max_error_rate_difference": 0.02,
+      "metric_similarity_weight": 0.6,
+      "setup_similarity_weight": 0.25,
+      "evidence_quality_weight": 0.15
+    },
+    "measured": {
+      "run_id": "20261202T164109457137Z-f4570026",
+      "metrics_path": "C:\\Projects\\PAPER2PRODUCT\\backend\\experiments\\lenet_mnist\\runs\\20261202T164109457137Z-f4570026\\metrics.json",
+      "test_accuracy_fraction": 0.9856,
+      "test_accuracy_percent": 98.56,
+      "test_error_fraction": 0.0144,
+      "test_error_percent": 1.44,
+      "conversion": "error = 1 - accuracy = 1 - 0.9856 = 0.0144",
+      "training_samples": 60000,
+      "test_samples": 10000,
+      "epochs": 5,
+      "device": "cpu",
+      "execution_time_seconds": 335.7960985000027
+    },
+    "claims": [
+      {
+        "key": "standard",
+        "label": "Standard training (no distortions)",
+        "reference": {
+          "error_percent": 0.95,
+          "error_fraction": 0.0095,
+          "accuracy_fraction": 0.9905,
+          "accuracy_percent": 99.05,
+          "conversion": "accuracy = 1 - 0.95% / 100 = 99.05%",
+          "evidence": {
+            "section_id": 59,
+            "section_heading": "III. RESULTS AND COMPARISON WITH OTHER METHODS",
+            "page_start": 11,
+            "page_end": 18,
+            "quote": "The test error rate stabilizes after around ten passes through the training set at 0.95%."
+          }
+        },
+        "gap_fraction": 0.0049,
+        "gap_pp": 0.49,
+        "signed_gap_pp": 0.49,
+        "status": "PARTIALLY_REPRODUCED",
+        "confidence": "medium",
+        "score": 62.57,
+        "score_components": {
+          "metric_similarity": 0.755,
+          "setup_similarity": 0.28571429,
+          "evidence_quality": 0.675
+        },
+        "setup": {
+          "checked": 7,
+          "matched": 2,
+          "differences": [
+            "Input size",
+            "Activation",
+            "C3 connectivity",
+            "Output layer",
+            "Training procedure"
+          ],
+          "claim_defining_differences": [],
+          "checks": [
+            {
+              "dimension": "Dataset",
+              "paper": "MNIST: 60,000 train / 10,000 test examples",
+              "ours": "torchvision MNIST: 60,000 train / 10,000 test examples",
+              "matches": true,
+              "applies_to": "all",
+              "claim_defining": false,
+              "note": "Same benchmark and split sizes.",
+              "evidence": [
+                {
+                  "section_id": 59,
+                  "section_heading": "III. RESULTS AND COMPARISON WITH OTHER METHODS",
+                  "page_start": 11,
+                  "page_end": 18,
+                  "quote": "60 000 training examples, 10 000 test examples"
+                }
+              ]
+            },
+            {
+              "dimension": "Input size",
+              "paper": "32x32 (28x28 digits padded)",
+              "ours": "28x28 (no padding)",
+              "matches": false,
+              "applies_to": "all",
+              "claim_defining": false,
+              "note": "LeNet-5 pads 28x28 MNIST digits to 32x32; we feed 28x28 directly.",
+              "evidence": [
+                {
+                  "section_id": 58,
+                  "section_heading": "II. CONVOLUTIONAL NEURAL NETWORKS FOR ISOLATED CHARACTER RECOGNITION",
+                  "page_start": 6,
+                  "page_end": 11,
+                  "quote": "The input is a 32 32 pixel image"
+                }
+              ]
+            },
+            {
+              "dimension": "Activation",
+              "paper": "scaled tanh",
+              "ours": "ReLU",
+              "matches": false,
+              "applies_to": "all",
+              "claim_defining": false,
+              "note": "ReLU vs scaled tanh (A=1.7159).",
+              "evidence": [
+                {
+                  "section_id": 58,
+                  "section_heading": "II. CONVOLUTIONAL NEURAL NETWORKS FOR ISOLATED CHARACTER RECOGNITION",
+                  "page_start": 6,
+                  "page_end": 11,
+                  "quote": "The squashing function is a scaled hyperbolic tangent"
+                }
+              ]
+            },
+            {
+              "dimension": "C3 connectivity",
+              "paper": "Sparse S2-to-C3 connection table (Table 1)",
+              "ours": "Every S2 map connected to every C3 map (Conv2d(6, 16))",
+              "matches": false,
+              "applies_to": "all",
+              "claim_defining": false,
+              "note": "Simplified, fully connected C3 layer.",
+              "evidence": [
+                {
+                  "section_id": 58,
+                  "section_heading": "II. CONVOLUTIONAL NEURAL NETWORKS FOR ISOLATED CHARACTER RECOGNITION",
+                  "page_start": 6,
+                  "page_end": 11,
+                  "quote": "Table 1 shows the set of S2 feature maps combined by each C3 feature map"
+                }
+              ]
+            },
+            {
+              "dimension": "Output layer",
+              "paper": "Euclidean RBF units, one per class",
+              "ours": "Linear(84, 10) logits + softmax cross-entropy",
+              "matches": false,
+              "applies_to": "all",
+              "claim_defining": false,
+              "note": "No RBF output layer.",
+              "evidence": [
+                {
+                  "section_id": 58,
+                  "section_heading": "II. CONVOLUTIONAL NEURAL NETWORKS FOR ISOLATED CHARACTER RECOGNITION",
+                  "page_start": 6,
+                  "page_end": 11,
+                  "quote": "the output layer is composed of Euclidean RBF units, one for each class"
+                }
+              ]
+            },
+            {
+              "dimension": "Training procedure",
+              "paper": "20 passes, hand-tuned global learning-rate schedule",
+              "ours": "5 epochs, Adam, lr 0.001, batch 64",
+              "matches": false,
+              "applies_to": "all",
+              "claim_defining": false,
+              "note": "Fewer passes and a different optimiser (Adam) than the paper.",
+              "evidence": [
+                {
+                  "section_id": 59,
+                  "section_heading": "III. RESULTS AND COMPARISON WITH OTHER METHODS",
+                  "page_start": 11,
+                  "page_end": 18,
+                  "quote": "Twenty iterations through the entire training data were performed for each session."
+                }
+              ]
+            },
+            {
+              "dimension": "Training distortions (standard-training claim)",
+              "paper": "No deformation",
+              "ours": "No distortions",
+              "matches": true,
+              "applies_to": "standard",
+              "claim_defining": true,
+              "note": "The standard-training claim was measured without distortions.",
+              "evidence": [
+                {
+                  "section_id": 59,
+                  "section_heading": "III. RESULTS AND COMPARISON WITH OTHER METHODS",
+                  "page_start": 11,
+                  "page_end": 18,
+                  "quote": "When distorted data were used for training, the test error rate dropped to 0.8% (from 0.95% without deformation)."
+                }
+              ]
+            }
+          ]
+        },
+        "rationale": "Gap is within 2 pp, but 5 setup difference(s) remain."
+      },
+      {
+        "key": "distorted",
+        "label": "Training with distorted data",
+        "reference": {
+          "error_percent": 0.8,
+          "error_fraction": 0.008,
+          "accuracy_fraction": 0.992,
+          "accuracy_percent": 99.2,
+          "conversion": "accuracy = 1 - 0.8% / 100 = 99.20%",
+          "evidence": {
+            "section_id": 59,
+            "section_heading": "III. RESULTS AND COMPARISON WITH OTHER METHODS",
+            "page_start": 11,
+            "page_end": 18,
+            "quote": "When distorted data were used for training, the test error rate dropped to 0.8% (from 0.95% without deformation)."
+          }
+        },
+        "gap_fraction": 0.0064,
+        "gap_pp": 0.64,
+        "signed_gap_pp": 0.64,
+        "status": "SETUP_MISMATCH",
+        "confidence": "medium",
+        "score": 54.5,
+        "score_components": {
+          "metric_similarity": 0.68,
+          "setup_similarity": 0.14285714,
+          "evidence_quality": 0.675
+        },
+        "setup": {
+          "checked": 7,
+          "matched": 1,
+          "differences": [
+            "Input size",
+            "Activation",
+            "C3 connectivity",
+            "Output layer",
+            "Training procedure",
+            "Training distortions (distorted-data claim)"
+          ],
+          "claim_defining_differences": [
+            "Training distortions (distorted-data claim)"
+          ],
+          "checks": [
+            {
+              "dimension": "Dataset",
+              "paper": "MNIST: 60,000 train / 10,000 test examples",
+              "ours": "torchvision MNIST: 60,000 train / 10,000 test examples",
+              "matches": true,
+              "applies_to": "all",
+              "claim_defining": false,
+              "note": "Same benchmark and split sizes.",
+              "evidence": [
+                {
+                  "section_id": 59,
+                  "section_heading": "III. RESULTS AND COMPARISON WITH OTHER METHODS",
+                  "page_start": 11,
+                  "page_end": 18,
+                  "quote": "60 000 training examples, 10 000 test examples"
+                }
+              ]
+            },
+            {
+              "dimension": "Input size",
+              "paper": "32x32 (28x28 digits padded)",
+              "ours": "28x28 (no padding)",
+              "matches": false,
+              "applies_to": "all",
+              "claim_defining": false,
+              "note": "LeNet-5 pads 28x28 MNIST digits to 32x32; we feed 28x28 directly.",
+              "evidence": [
+                {
+                  "section_id": 58,
+                  "section_heading": "II. CONVOLUTIONAL NEURAL NETWORKS FOR ISOLATED CHARACTER RECOGNITION",
+                  "page_start": 6,
+                  "page_end": 11,
+                  "quote": "The input is a 32 32 pixel image"
+                }
+              ]
+            },
+            {
+              "dimension": "Activation",
+              "paper": "scaled tanh",
+              "ours": "ReLU",
+              "matches": false,
+              "applies_to": "all",
+              "claim_defining": false,
+              "note": "ReLU vs scaled tanh (A=1.7159).",
+              "evidence": [
+                {
+                  "section_id": 58,
+                  "section_heading": "II. CONVOLUTIONAL NEURAL NETWORKS FOR ISOLATED CHARACTER RECOGNITION",
+                  "page_start": 6,
+                  "page_end": 11,
+                  "quote": "The squashing function is a scaled hyperbolic tangent"
+                }
+              ]
+            },
+            {
+              "dimension": "C3 connectivity",
+              "paper": "Sparse S2-to-C3 connection table (Table 1)",
+              "ours": "Every S2 map connected to every C3 map (Conv2d(6, 16))",
+              "matches": false,
+              "applies_to": "all",
+              "claim_defining": false,
+              "note": "Simplified, fully connected C3 layer.",
+              "evidence": [
+                {
+                  "section_id": 58,
+                  "section_heading": "II. CONVOLUTIONAL NEURAL NETWORKS FOR ISOLATED CHARACTER RECOGNITION",
+                  "page_start": 6,
+                  "page_end": 11,
+                  "quote": "Table 1 shows the set of S2 feature maps combined by each C3 feature map"
+                }
+              ]
+            },
+            {
+              "dimension": "Output layer",
+              "paper": "Euclidean RBF units, one per class",
+              "ours": "Linear(84, 10) logits + softmax cross-entropy",
+              "matches": false,
+              "applies_to": "all",
+              "claim_defining": false,
+              "note": "No RBF output layer.",
+              "evidence": [
+                {
+                  "section_id": 58,
+                  "section_heading": "II. CONVOLUTIONAL NEURAL NETWORKS FOR ISOLATED CHARACTER RECOGNITION",
+                  "page_start": 6,
+                  "page_end": 11,
+                  "quote": "the output layer is composed of Euclidean RBF units, one for each class"
+                }
+              ]
+            },
+            {
+              "dimension": "Training procedure",
+              "paper": "20 passes, hand-tuned global learning-rate schedule",
+              "ours": "5 epochs, Adam, lr 0.001, batch 64",
+              "matches": false,
+              "applies_to": "all",
+              "claim_defining": false,
+              "note": "Fewer passes and a different optimiser (Adam) than the paper.",
+              "evidence": [
+                {
+                  "section_id": 59,
+                  "section_heading": "III. RESULTS AND COMPARISON WITH OTHER METHODS",
+                  "page_start": 11,
+                  "page_end": 18,
+                  "quote": "Twenty iterations through the entire training data were performed for each session."
+                }
+              ]
+            },
+            {
+              "dimension": "Training distortions (distorted-data claim)",
+              "paper": "Randomly distorted training images",
+              "ours": "No distortions",
+              "matches": false,
+              "applies_to": "distorted",
+              "claim_defining": true,
+              "note": "No distortions: the distorted-data result is not directly comparable with our run.",
+              "evidence": [
+                {
+                  "section_id": 59,
+                  "section_heading": "III. RESULTS AND COMPARISON WITH OTHER METHODS",
+                  "page_start": 11,
+                  "page_end": 18,
+                  "quote": "When distorted data were used for training, the test error rate dropped to 0.8% (from 0.95% without deformation)."
+                }
+              ]
+            }
+          ]
+        },
+        "rationale": "Not directly comparable: Training distortions (distorted-data claim) differ. The paper's 0.8% was measured under a condition our run does not use; the gap is shown for information only."
+      }
+    ],
+    "primary_claim": "standard",
+    "evidence_quality": {
+      "value": 0.675,
+      "quote_coverage": {
+        "valid": 8,
+        "total": 8,
+        "fraction": 1.0
+      },
+      "extraction_confidence": 0.35,
+      "extraction_method": "rule_based"
+    },
+    "verification": {
+      "OBSERVED EVIDENCE": [
+        "Run 20261202T164109457137Z-f4570026 measured test accuracy 98.56% on 10000 examples, i.e. test error 1.44%.",
+        "Standard training (no distortions): paper reports 0.95% test error (quote: “The test error rate stabilizes after around ten passes through the training set at 0.95%.”); gap 0.49 pp; PARTIALLY_REPRODUCED.",
+        "Training with distorted data: paper reports 0.8% test error (quote: “When distorted data were used for training, the test error rate dropped to 0.8% (from 0.95% without deformation).”); gap 0.64 pp; SETUP_MISMATCH.",
+        "8 of 8 evidence quotes match their source sections verbatim."
+      ],
+      "POSSIBLE EXPLANATION": [
+        "Input size: LeNet-5 pads 28x28 MNIST digits to 32x32; we feed 28x28 directly. This may contribute to the gap; causality is not established.",
+        "Activation: ReLU vs scaled tanh (A=1.7159). This may contribute to the gap; causality is not established.",
+        "C3 connectivity: Simplified, fully connected C3 layer. This may contribute to the gap; causality is not established.",
+        "Output layer: No RBF output layer. This may contribute to the gap; causality is not established.",
+        "Training procedure: Fewer passes and a different optimiser (Adam) than the paper. This may contribute to the gap; causality is not established."
+      ]
+    },
+    "rationale": "Gap is within 2 pp, but 5 setup difference(s) remain.",
+    "blockers": [],
+    "created_at": "2026-12-02T16:46:47.042870+00:00"
+  },
+  "downloads": {
+    "markdown": "/papers/4/report.md?run_id=48d193c1-5ac9-47d1-9687-0ae1a2370625",
+    "html": "/papers/4/report.html?run_id=48d193c1-5ac9-47d1-9687-0ae1a2370625"
+  },
+  "generated_at": "2026-12-02T16:46:48.573832+00:00"
+}

@@ -5,18 +5,18 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 from typing import TypeVar
 
 from pydantic import BaseModel
 
+from app.config import PROJECT_ROOT
 
-BACKEND_DIRECTORY = Path(__file__).resolve().parents[1]
 ResponseModel = TypeVar("ResponseModel", bound=BaseModel)
 
 
 def _read_dotenv_value(name: str) -> str | None:
-    env_path = BACKEND_DIRECTORY / ".env"
+    """Read one KEY=VALUE from the repository-root .env file, if present."""
+    env_path = PROJECT_ROOT / ".env"
     if not env_path.is_file():
         return None
     for line in env_path.read_text(encoding="utf-8").splitlines():
@@ -27,6 +27,7 @@ def _read_dotenv_value(name: str) -> str | None:
 
 
 def setting(name: str, default: str | None = None) -> str | None:
+    """Environment variable, else root .env value, else ``default``."""
     return os.environ.get(name) or _read_dotenv_value(name) or default
 
 
@@ -42,11 +43,7 @@ def _inline_schema(schema: dict) -> dict:
         if reference:
             definition_name = reference.rsplit("/", 1)[-1]
             return expand(definitions[definition_name])
-        return {
-            key: expand(item)
-            for key, item in value.items()
-            if key not in {"$defs", "title"}
-        }
+        return {key: expand(item) for key, item in value.items() if key not in {"$defs", "title"}}
 
     return expand(schema)
 
@@ -70,9 +67,7 @@ class JsonProvider:
             with urllib.request.urlopen(request, timeout=90) as response:
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
-            raise RuntimeError(
-                f"{self.provider_name} request failed with HTTP {error.code}"
-            ) from error
+            raise RuntimeError(f"{self.provider_name} request failed with HTTP {error.code}") from error
         except urllib.error.URLError as error:
             raise RuntimeError(f"{self.provider_name} request failed: {error.reason}") from error
 
@@ -81,6 +76,7 @@ class JsonProvider:
         prompt: str,
         response_model: type[ResponseModel],
     ) -> ResponseModel:
+        """Request JSON matching ``response_model``'s schema and validate it."""
         schema = response_model.model_json_schema()
         if self.provider_name == "gemini":
             url = (
@@ -151,11 +147,7 @@ class JsonProvider:
                 },
             )
             try:
-                block = next(
-                    item
-                    for item in response["content"]
-                    if item.get("type") == "tool_use"
-                )
+                block = next(item for item in response["content"] if item.get("type") == "tool_use")
                 payload = block["input"]
             except (KeyError, StopIteration, TypeError) as error:
                 raise ValueError("Anthropic returned malformed structured output") from error
@@ -165,6 +157,7 @@ class JsonProvider:
 
 
 def configured_provider() -> JsonProvider | None:
+    """Return the configured LLM provider, or ``None`` when no API key is set."""
     provider_name = (setting("PAPER2PRODUCT_LLM_PROVIDER", "gemini") or "gemini").lower()
     if provider_name == "gemini":
         api_key = setting("GEMINI_API_KEY")
@@ -176,9 +169,7 @@ def configured_provider() -> JsonProvider | None:
         api_key = setting("ANTHROPIC_API_KEY")
         model = setting("ANTHROPIC_MODEL", "claude-3-5-haiku-latest")
     else:
-        raise ValueError(
-            "PAPER2PRODUCT_LLM_PROVIDER must be gemini, openai, or anthropic"
-        )
+        raise ValueError("PAPER2PRODUCT_LLM_PROVIDER must be gemini, openai, or anthropic")
     if not api_key:
         return None
     return JsonProvider(provider_name, model or "", api_key)

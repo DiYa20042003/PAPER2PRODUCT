@@ -5,8 +5,8 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
-from app.models import Base, Claim, Paper
 from app.llm_provider import JsonProvider, _inline_schema, configured_provider
+from app.models import Base, Claim, Paper
 from app.paper_analysis import (
     ClaimExtraction,
     ExtractedFact,
@@ -69,9 +69,7 @@ class ValidatingFakeProvider:
                     kind="dataset",
                     statement="The paper uses MNIST.",
                     source_section_id=self.valid_section_id,
-                    evidence_quote=(
-                        "The resulting database was called the modified NIST, or MNIST, dataset."
-                    ),
+                    evidence_quote=("The resulting database was called the modified NIST, or MNIST, dataset."),
                     confidence=0.9,
                 ),
                 ExtractedFact(
@@ -99,9 +97,7 @@ class FakeHttpResponse:
         return json.dumps(self.payload).encode("utf-8")
 
 
-def test_rule_fallback_is_labeled_and_extracts_verbatim_facts(
-    tmp_path, monkeypatch
-) -> None:
+def test_rule_fallback_is_labeled_and_extracts_verbatim_facts(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("PAPER2PRODUCT_LLM_PROVIDER", "gemini")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     session_factory = make_session_factory()
@@ -114,11 +110,7 @@ def test_rule_fallback_is_labeled_and_extracts_verbatim_facts(
     assert result["confidence_score"] == 0.35
     assert any(fact["kind"] == "dataset" for fact in result["facts"])
     assert any(fact["kind"] == "metric" for fact in result["facts"])
-    assert all(
-        fact["confidence"] == 0.35
-        and fact["evidence_quote"] in fact["statement"]
-        for fact in result["facts"]
-    )
+    assert all(fact["confidence"] == 0.35 and fact["evidence_quote"] in fact["statement"] for fact in result["facts"])
     with session_factory() as session:
         paper = session.get(Paper, paper_id)
         claims = list(session.scalars(select(Claim).where(Claim.paper_id == paper_id)))
@@ -143,7 +135,8 @@ def test_provider_retries_and_unsupported_facts_are_flagged(tmp_path) -> None:
     result = analyze_paper(session_factory, paper_id, provider=provider)
 
     assert provider.calls == 2
-    assert result["extraction_method"] == "gemini"
+    assert result["extraction_method"] == "llm"
+    assert result["model"] == "gemini:test-structured-model"
     assert result["confidence_level"] == "model-generated"
     assert len(result["facts"]) == 1
     assert result["facts"][0]["evidence_quote"] == (
@@ -156,6 +149,44 @@ def test_provider_retries_and_unsupported_facts_are_flagged(tmp_path) -> None:
         assert len(claims) == 1
         assert claims[0].statement == "The paper uses MNIST."
         assert claims[0].supported is True
+
+
+class AlwaysInvalidProvider:
+    """Test fixture: a provider whose structured output never validates."""
+
+    provider_name = "gemini"
+    model = "always-invalid"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def generate_structured(self, prompt, response_model):
+        self.calls += 1
+        raise ValueError("schema validation failed")
+
+
+def test_llm_falls_back_to_rules_after_three_invalid_attempts(tmp_path) -> None:
+    session_factory = make_session_factory()
+    paper_id = make_paper(session_factory, tmp_path)
+    provider = AlwaysInvalidProvider()
+
+    result = analyze_paper(session_factory, paper_id, provider=provider)
+
+    assert provider.calls == 3
+    assert result["extraction_method"] == "rule_based"
+    assert result["confidence_level"] == "lower"
+    assert "after 3 attempts" in result["llm_fallback_reason"]
+
+
+def test_rule_based_mode_never_calls_the_provider(tmp_path) -> None:
+    session_factory = make_session_factory()
+    paper_id = make_paper(session_factory, tmp_path)
+    provider = AlwaysInvalidProvider()
+
+    result = analyze_paper(session_factory, paper_id, provider=provider, mode="rule_based")
+
+    assert provider.calls == 0
+    assert result["extraction_method"] == "rule_based"
 
 
 def test_missing_paper_and_empty_sections_are_errors(tmp_path) -> None:
@@ -182,9 +213,7 @@ def test_missing_paper_and_empty_sections_are_errors(tmp_path) -> None:
         ("anthropic", "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL"),
     ],
 )
-def test_provider_can_be_selected_from_configuration(
-    provider_name, key_name, model_name, monkeypatch
-) -> None:
+def test_provider_can_be_selected_from_configuration(provider_name, key_name, model_name, monkeypatch) -> None:
     monkeypatch.setenv("PAPER2PRODUCT_LLM_PROVIDER", provider_name)
     monkeypatch.setenv(key_name, "test-api-key")
     monkeypatch.setenv(model_name, "configured-model")
@@ -201,11 +230,11 @@ def test_provider_can_be_selected_from_configuration(
     [
         (
             "gemini",
-            {"candidates": [{"content": {"parts": [{"text": "{\"facts\": []}"}]}}]},
+            {"candidates": [{"content": {"parts": [{"text": '{"facts": []}'}]}}]},
         ),
         (
             "openai",
-            {"choices": [{"message": {"content": "{\"facts\": []}"}}]},
+            {"choices": [{"message": {"content": '{"facts": []}'}}]},
         ),
         (
             "anthropic",
@@ -213,9 +242,7 @@ def test_provider_can_be_selected_from_configuration(
         ),
     ],
 )
-def test_provider_adapters_request_and_parse_json(
-    provider_name, response, monkeypatch
-) -> None:
+def test_provider_adapters_request_and_parse_json(provider_name, response, monkeypatch) -> None:
     captured = {}
 
     def fake_urlopen(request, timeout):

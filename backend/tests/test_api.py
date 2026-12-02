@@ -1,184 +1,202 @@
-import fitz
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+"""Endpoint tests for the M7 API (TestClient + in-memory SQLite).
 
-from app import main
-from app.database import initialize_database
-from app.models import Base
+Runs started here use the TINY_RUN fixture (256 train / 128 test MNIST images,
+one epoch). Their numbers are real but are test fixtures, not results.
+"""
 
+from __future__ import annotations
 
-def make_pdf() -> bytes:
-    document = fitz.open()
-    page = document.new_page()
-    page.insert_text(
-        (72, 72),
-        "Gradient-based learning applied to document recognition\n"
-        "Yann Lecun, Léon Bottou, Yoshua Bengio, Patrick Haffner\n"
-        "ABSTRACT\n"
-        "The resulting database was called the modified NIST, or MNIST, dataset.\n"
-        "The test error rate stabilizes after around ten passes through the training set at 0.95%.\n"
-        "I.\n"
-        "INTRODUCTION\n"
-        "Layer C1 is a convolutional layer with six feature maps.",
-    )
-    document.set_metadata(
-        {
-            "title": "Gradient-based learning applied to document recognition",
-            "author": "Yann Lecun, Léon Bottou, Yoshua Bengio, Patrick Haffner",
-        }
-    )
-    payload = document.tobytes()
-    document.close()
-    return payload
+from datetime import datetime, timezone
+
+from app.models import Experiment
+from tests.conftest import (
+    LENET_FIXTURE_TEXT,
+    NO_REFERENCE_FIXTURE_TEXT,
+    NON_MNIST_FIXTURE_TEXT,
+    make_pdf,
+)
 
 
-@pytest.fixture
-def api_client(tmp_path, monkeypatch):
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    initialize_database(engine)
-    session_factory = sessionmaker(bind=engine, expire_on_commit=False)
-    main.app.dependency_overrides[main.get_session_factory] = lambda: session_factory
-    monkeypatch.setattr(main, "UPLOAD_DIRECTORY", tmp_path / "uploads")
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.setenv("PAPER2PRODUCT_LLM_PROVIDER", "gemini")
-    with TestClient(main.app) as client:
-        yield client
-    main.app.dependency_overrides.clear()
-    engine.dispose()
+def upload(client, text: str, title: str) -> int:
+    response = client.post("/papers", files={"file": ("paper.pdf", make_pdf(text, title), "application/pdf")})
+    assert response.status_code == 201, response.text
+    return response.json()["paper_id"]
 
 
-def test_pdf_upload_analysis_claims_plan_and_report(api_client) -> None:
+def test_health_reports_status_and_llm_mode(api_client) -> None:
+    response = api_client.get("/health")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["llm_configured"] is False
+    assert body["active_run_id"] is None
+
+
+def test_upload_returns_title_pages_and_sections(api_client) -> None:
     response = api_client.post(
-        "/papers/upload",
-        files={"file": ("lecun98.pdf", make_pdf(), "application/pdf")},
+        "/papers", files={"file": ("lenet.pdf", make_pdf(LENET_FIXTURE_TEXT, "LeNet fixture"), "application/pdf")}
     )
     assert response.status_code == 201, response.text
-    paper_id = response.json()["id"]
-    assert response.json()["title"] == (
-        "Gradient-based learning applied to document recognition"
-    )
-    assert response.json()["section_count"] >= 3
+    body = response.json()
+    assert body["title"] == "LeNet fixture"
+    assert body["page_count"] == 1
+    assert {"ABSTRACT", "III. RESULTS"} <= {s["heading"] for s in body["sections"]}
+    assert body["analyzed"] is False
+    assert api_client.get(f"/papers/{body['paper_id']}").status_code == 200
+    assert len(api_client.get("/papers").json()["papers"]) == 1
 
-    papers = api_client.get("/papers")
-    paper_detail = api_client.get(f"/papers/{paper_id}")
-    assert papers.status_code == 200
-    assert len(papers.json()["papers"]) == 1
-    assert paper_detail.status_code == 200
-    assert paper_detail.json()["sections"]
 
-    understanding = api_client.post(f"/papers/{paper_id}/analyze")
-    assert understanding.status_code == 200, understanding.text
-    assert understanding.json()["extraction_method"] == "rule_based"
-    assert understanding.json()["confidence_level"] == "lower"
-    assert any("MNIST" in fact["evidence_quote"] for fact in understanding.json()["facts"])
+def test_clear_errors_for_invalid_input_and_wrong_order(api_client) -> None:
+    not_pdf = api_client.post("/papers", files={"file": ("x.pdf", b"hello", "application/pdf")})
+    assert not_pdf.status_code == 422
+    assert api_client.get("/papers/999").status_code == 404
+    assert api_client.post("/papers/999/analyze").status_code == 404
+    assert api_client.get("/runs/does-not-exist").status_code == 404
+    paper_id = upload(api_client, LENET_FIXTURE_TEXT, "LeNet fixture")
+    assert api_client.post(f"/papers/{paper_id}/analyze", json={"mode": "magic"}).status_code == 422
+    assert api_client.get(f"/papers/{paper_id}/claims").status_code == 409
+    assert api_client.post(f"/papers/{paper_id}/plan").status_code == 409
+    assert api_client.post(f"/papers/{paper_id}/run").status_code == 409
+    assert api_client.get(f"/papers/{paper_id}/report").status_code == 409
+    assert api_client.post(f"/papers/{paper_id}/run", json={"mode": "forever"}).status_code == 422
 
-    claims = api_client.get(f"/papers/{paper_id}/claims")
-    assert claims.status_code == 200
-    assert claims.json()["claims"]
-    assert all(claim["supported"] for claim in claims.json()["claims"])
 
-    plan = api_client.post(f"/papers/{paper_id}/plan", json={})
+def test_end_to_end_lenet_fixture_compares_both_reference_claims(api_client) -> None:
+    paper_id = upload(api_client, LENET_FIXTURE_TEXT, "LeNet fixture")
+
+    analysis = api_client.post(f"/papers/{paper_id}/analyze", json={"mode": "auto"})
+    assert analysis.status_code == 200, analysis.text
+    body = analysis.json()
+    assert body["extraction_method"] == "rule_based"
+    assert body["confidence_level"] == "lower"
+    quoted = [c for c in body["claims"] if "0.95%" in c["evidence_quote"]]
+    assert quoted and quoted[0]["has_percentage"] and quoted[0]["section_heading"] == "III. RESULTS"
+
+    plan = api_client.post(f"/papers/{paper_id}/plan")
     assert plan.status_code == 200, plan.text
-    assert plan.json()["status"] == "BLOCKED"
-    plan_id = plan.json()["plan_id"]
-    persisted_plan = api_client.get(f"/papers/{paper_id}/plan")
-    assert persisted_plan.status_code == 200
-    assert persisted_plan.json()["plan_id"] == plan_id
-    comparison = api_client.post(f"/plans/{plan_id}/compare", json={})
-    assert comparison.status_code == 200
-    assert comparison.json()["status"] == "BLOCKED"
-    assert comparison.json()["score"] is None
+    plan_body = plan.json()
+    assert plan_body["status"] == "READY"
+    references = {c["key"]: c for c in plan_body["reference_claims"]}
+    assert references["standard"]["error_percent"] == 0.95
+    assert references["standard"]["accuracy_fraction"] == 0.9905
+    assert references["distorted"]["error_percent"] == 0.8
+    differences = {d["dimension"] for d in plan_body["differences"]}
+    assert {"Activation", "Output layer", "Training distortions (distorted-data claim)"} <= differences
+    assert "Dataset" not in differences
+
+    started = api_client.post(f"/papers/{paper_id}/run", json={"mode": "quick"})
+    assert started.status_code == 202, started.text
+    run_id = started.json()["run_id"]
+
+    run = api_client.get(f"/runs/{run_id}")
+    assert run.status_code == 200
+    run_body = run.json()
+    assert run_body["status"] == "done", run_body["error"]
+    assert run_body["mode"] == "quick" and run_body["full_dataset"] is False
+    assert len(run_body["epochs"]) == 1
+    epoch = run_body["epochs"][0]
+    assert 0 <= epoch["test_accuracy"] <= 1 and epoch["train_loss"] > 0
+    assert epoch["train_accuracy"] is not None
+    assert run_body["progress"]["fraction"] == 1.0
+    assert any("epoch=1/1" in line["message"] for line in run_body["logs"])
+    assert {"metrics", "config", "log"} <= set(run_body["artifacts"])
+    assert api_client.get(run_body["artifacts"]["metrics"]).status_code == 200
+    later = api_client.get(f"/runs/{run_id}", params={"after_log_id": run_body["next_log_id"]})
+    assert later.json()["logs"] == []
 
     report = api_client.get(f"/papers/{paper_id}/report")
-    assert report.status_code == 200
-    assert report.json()["plan"]["plan_id"] == plan_id
-    assert report.json()["comparison"]["status"] == "BLOCKED"
-    pipeline = api_client.get("/pipeline/status")
-    assert pipeline.status_code == 200
-    assert pipeline.json()["papers"] == 1
+    assert report.status_code == 200, report.text
+    comparison = report.json()["comparison"]
+    measured = comparison["measured"]
+    assert measured["test_error_fraction"] == round(1 - measured["test_accuracy_fraction"], 8)
+    claims = {c["key"]: c for c in comparison["claims"]}
+    assert claims["distorted"]["status"] == "SETUP_MISMATCH"
+    assert claims["standard"]["status"] in {"PARTIALLY_REPRODUCED", "NOT_REPRODUCED"}
+    assert "Dataset" in claims["standard"]["setup"]["differences"]  # subset run
+    assert comparison["status"] == claims["standard"]["status"]
+    assert comparison["primary_claim"] == "standard"
+    expected_gap = abs(measured["test_error_fraction"] - 0.0095) * 100
+    assert abs(claims["standard"]["gap_pp"] - expected_gap) < 1e-6
+
+    markdown = api_client.get(f"/papers/{paper_id}/report.md")
+    assert markdown.status_code == 200
+    assert "# Paper2Product verification report" in markdown.text
+    assert "test error rate stabilizes" in markdown.text
+    html = api_client.get(f"/papers/{paper_id}/report.html")
+    assert html.status_code == 200 and "<table>" in html.text
+
+    runs = api_client.get("/runs").json()["runs"]
+    assert runs[0]["run_id"] == run_id
+    assert runs[0]["verdict"] == comparison["status"]
 
 
-def test_local_ingest_and_request_validation(api_client, tmp_path) -> None:
-    pdf_path = tmp_path / "local-paper.pdf"
-    pdf_path.write_bytes(make_pdf())
-    ingested = api_client.post(
-        "/papers/ingest",
-        json={"source_type": "local", "source_ref": str(pdf_path)},
-    )
-    assert ingested.status_code == 201, ingested.text
-    invalid_url = api_client.post(
-        "/papers/ingest",
-        json={"source_type": "url", "source_ref": "http://example.invalid/paper.pdf"},
-    )
-    assert invalid_url.status_code == 422
-    invalid_body = api_client.post(
-        "/papers/ingest",
-        json={"source_type": "unknown", "source_ref": "paper"},
-    )
-    assert invalid_body.status_code == 422
-    invalid_upload = api_client.post(
-        "/papers/upload",
-        files={"file": ("not-a-paper.pdf", b"not a PDF", "application/pdf")},
-    )
-    assert invalid_upload.status_code == 422
-    missing_paper = api_client.get("/papers/99999")
-    assert missing_paper.status_code == 404
+def test_reference_unavailable_when_pdf_reports_no_error_value(api_client) -> None:
+    paper_id = upload(api_client, NO_REFERENCE_FIXTURE_TEXT, "No-reference fixture")
+    assert api_client.post(f"/papers/{paper_id}/analyze").status_code == 200
+    plan = api_client.post(f"/papers/{paper_id}/plan").json()
+    assert plan["status"] == "READY"
+    assert plan["reference_claims"] == []
+    assert any("REFERENCE_UNAVAILABLE" in item for item in plan["missing_information"])
+
+    run_id = api_client.post(f"/papers/{paper_id}/run", json={"mode": "quick"}).json()["run_id"]
+    assert api_client.get(f"/runs/{run_id}").json()["status"] == "done"
+
+    comparison = api_client.get(f"/papers/{paper_id}/report").json()["comparison"]
+    assert comparison["status"] == "REFERENCE_UNAVAILABLE"
+    assert comparison["score"] is None
+    assert comparison["confidence"] == "lower"
+    assert comparison["claims"] == []
+    assert comparison["measured"]["test_accuracy_fraction"] is not None
 
 
-def test_experiment_is_queued_executed_and_logs_are_queryable(api_client) -> None:
-    started = api_client.post(
-        "/experiments",
-        json={
-            "epochs": 1,
-            "batch_size": 64,
-            "device": "cpu",
-            "timeout_seconds": 0.001,
-        },
-    )
-    assert started.status_code == 202, started.text
-    experiment_id = started.json()["id"]
-    assert started.json()["status"] == "QUEUED"
-
-    status = api_client.get(f"/experiments/{experiment_id}")
-    assert status.status_code == 200
-    assert status.json()["status"] == "FAILED"
-    assert "timeout" in status.json()["error"].lower()
-    logs = api_client.get(f"/experiments/{experiment_id}/logs")
-    assert logs.status_code == 200
-    assert logs.json()["experiment_id"] == experiment_id
-    assert isinstance(logs.json()["logs"], list)
-    assert api_client.get(f"/experiments/{experiment_id}/report").status_code == 200
+def test_blocked_plan_for_non_mnist_paper_refuses_to_run(api_client) -> None:
+    paper_id = upload(api_client, NON_MNIST_FIXTURE_TEXT, "Non-MNIST fixture")
+    assert api_client.post(f"/papers/{paper_id}/analyze").status_code == 200
+    plan = api_client.post(f"/papers/{paper_id}/plan").json()
+    assert plan["status"] == "BLOCKED"
+    assert any("MNIST" in blocker for blocker in plan["blockers"])
+    response = api_client.post(f"/papers/{paper_id}/run")
+    assert response.status_code == 409
+    assert "BLOCKED" in response.json()["detail"]
 
 
-def test_openapi_and_cors_contract(api_client) -> None:
-    openapi = api_client.get("/openapi.json")
-    assert openapi.status_code == 200
-    paths = openapi.json()["paths"]
+def test_second_run_is_rejected_while_one_is_active(api_client, session_factory) -> None:
+    paper_id = upload(api_client, LENET_FIXTURE_TEXT, "LeNet fixture")
+    api_client.post(f"/papers/{paper_id}/analyze")
+    api_client.post(f"/papers/{paper_id}/plan")
+    with session_factory() as session:
+        session.add(
+            Experiment(id="active-fixture", paper_id=paper_id, status="RUNNING", started_at=datetime.now(timezone.utc))
+        )
+        session.commit()
+    response = api_client.post(f"/papers/{paper_id}/run")
+    assert response.status_code == 409
+    assert "already active" in response.json()["detail"]
+    assert api_client.get("/health").json()["active_run_id"] == "active-fixture"
+
+
+def test_openapi_and_cors(api_client) -> None:
+    paths = set(api_client.get("/openapi.json").json()["paths"])
     assert {
+        "/health",
         "/papers",
-        "/papers/ingest",
-        "/papers/upload",
         "/papers/{paper_id}/analyze",
-        "/papers/{paper_id}/claims",
         "/papers/{paper_id}/plan",
-        "/experiments",
-        "/experiments/{experiment_id}/logs",
+        "/papers/{paper_id}/run",
+        "/runs/{run_id}",
         "/papers/{paper_id}/report",
-        "/pipeline/status",
-    } <= set(paths)
-    cors = api_client.options(
+    } <= paths
+    preflight = api_client.options(
         "/papers",
-        headers={
-            "Origin": "http://localhost:3000",
-            "Access-Control-Request-Method": "GET",
-        },
+        headers={"Origin": "http://localhost:8000", "Access-Control-Request-Method": "POST"},
     )
-    assert cors.status_code == 200
-    assert cors.headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == "http://localhost:8000"
+
+
+def test_frontend_is_served_at_root(api_client) -> None:
+    page = api_client.get("/")
+    assert page.status_code == 200
+    assert "Paper2Product" in page.text and "papers say it, we check it" in page.text
+    assert api_client.get("/app.js").status_code == 200
+    assert api_client.get("/vendor/chart.umd.min.js").status_code == 200

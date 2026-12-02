@@ -1,0 +1,10 @@
+{
+  "paper_id": 4,
+  "extraction_method": "rule_based",
+  "model": null,
+  "confidence_level": "lower",
+  "confidence_score": 0.35,
+  "llm_fallback_reason": null,
+  "unsupported_count": 0,
+  "claims": 120
+}

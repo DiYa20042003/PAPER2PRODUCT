@@ -3,7 +3,6 @@
 import torch
 from torch import nn
 
-
 MODEL_SPEC = {
     "name": "LeNet-5-style variant",
     "input_shape": [1, 28, 28],

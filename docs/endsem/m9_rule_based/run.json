@@ -1,0 +1,462 @@
+{
+  "run_id": "48d193c1-5ac9-47d1-9687-0ae1a2370625",
+  "paper_id": 4,
+  "paper_title": "Gradient-based learning applied to document recognition",
+  "plan_id": 11,
+  "status": "done",
+  "mode": "full",
+  "full_dataset": true,
+  "started_at": "2026-12-02T16:40:58.452961+00:00",
+  "finished_at": "2026-12-02T16:46:47.015825+00:00",
+  "duration_seconds": 348.6,
+  "final_test_accuracy": 0.9856,
+  "verdict": "PARTIALLY_REPRODUCED",
+  "score": 62.57,
+  "error": null,
+  "config": {
+    "epochs": 5,
+    "batch_size": 64,
+    "learning_rate": 0.001,
+    "device": "auto",
+    "max_train_samples": null,
+    "max_test_samples": null
+  },
+  "progress": {
+    "epoch": 5,
+    "total_epochs": 5,
+    "batch": 938,
+    "total_batches": 938,
+    "fraction": 1.0
+  },
+  "epochs": [
+    {
+      "epoch": 1,
+      "train_loss": 0.366513878373305,
+      "train_accuracy": 0.8893833333333333,
+      "test_loss": 0.13209188289046286,
+      "test_accuracy": 0.9587
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.1069759093383948,
+      "train_accuracy": 0.9670333333333333,
+      "test_loss": 0.06997281418032944,
+      "test_accuracy": 0.9778
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.07529394111186266,
+      "train_accuracy": 0.9765833333333334,
+      "test_loss": 0.06954015692099928,
+      "test_accuracy": 0.9775
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.059848715641101204,
+      "train_accuracy": 0.9814166666666667,
+      "test_loss": 0.04734114502472803,
+      "test_accuracy": 0.9832
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.04994773057103157,
+      "train_accuracy": 0.9841166666666666,
+      "test_loss": 0.04388427143236622,
+      "test_accuracy": 0.9856
+    }
+  ],
+  "logs": [
+    {
+      "id": 29,
+      "stream": "stdout",
+      "message": "2026-12-02T16:41:09.481336+00:00 run_id=20261202T164109457137Z-f4570026 status=running device=cpu",
+      "created_at": "2026-12-02T16:41:09.481336+00:00"
+    },
+    {
+      "id": 30,
+      "stream": "stdout",
+      "message": "2026-12-02T16:41:09.574656+00:00 dataset train_samples=60000 test_samples=10000 epochs=5 batch_size=64 lr=0.001 optimizer=Adam",
+      "created_at": "2026-12-02T16:41:09.574656+00:00"
+    },
+    {
+      "id": 31,
+      "stream": "stdout",
+      "message": "2026-12-02T16:41:16.654929+00:00 progress epoch=1/5 batch=93/938",
+      "created_at": "2026-12-02T16:41:16.654929+00:00"
+    },
+    {
+      "id": 32,
+      "stream": "stdout",
+      "message": "2026-12-02T16:41:22.432186+00:00 progress epoch=1/5 batch=186/938",
+      "created_at": "2026-12-02T16:41:22.432186+00:00"
+    },
+    {
+      "id": 33,
+      "stream": "stdout",
+      "message": "2026-12-02T16:41:26.016178+00:00 progress epoch=1/5 batch=279/938",
+      "created_at": "2026-12-02T16:41:26.016178+00:00"
+    },
+    {
+      "id": 34,
+      "stream": "stdout",
+      "message": "2026-12-02T16:41:30.241779+00:00 progress epoch=1/5 batch=372/938",
+      "created_at": "2026-12-02T16:41:30.241779+00:00"
+    },
+    {
+      "id": 35,
+      "stream": "stdout",
+      "message": "2026-12-02T16:41:34.930928+00:00 progress epoch=1/5 batch=465/938",
+      "created_at": "2026-12-02T16:41:34.930928+00:00"
+    },
+    {
+      "id": 36,
+      "stream": "stdout",
+      "message": "2026-12-02T16:41:52.104338+00:00 progress epoch=1/5 batch=558/938",
+      "created_at": "2026-12-02T16:41:52.104338+00:00"
+    },
+    {
+      "id": 37,
+      "stream": "stdout",
+      "message": "2026-12-02T16:42:06.908975+00:00 progress epoch=1/5 batch=651/938",
+      "created_at": "2026-12-02T16:42:06.909632+00:00"
+    },
+    {
+      "id": 38,
+      "stream": "stdout",
+      "message": "2026-12-02T16:42:16.877498+00:00 progress epoch=1/5 batch=744/938",
+      "created_at": "2026-12-02T16:42:16.878495+00:00"
+    },
+    {
+      "id": 39,
+      "stream": "stdout",
+      "message": "2026-12-02T16:42:27.189186+00:00 progress epoch=1/5 batch=837/938",
+      "created_at": "2026-12-02T16:42:27.190233+00:00"
+    },
+    {
+      "id": 40,
+      "stream": "stdout",
+      "message": "2026-12-02T16:42:42.076835+00:00 progress epoch=1/5 batch=930/938",
+      "created_at": "2026-12-02T16:42:42.077836+00:00"
+    },
+    {
+      "id": 41,
+      "stream": "stdout",
+      "message": "2026-12-02T16:42:44.833644+00:00 progress epoch=1/5 batch=938/938",
+      "created_at": "2026-12-02T16:42:44.834643+00:00"
+    },
+    {
+      "id": 42,
+      "stream": "stdout",
+      "message": "2026-12-02T16:42:56.704725+00:00 epoch=1/5 training_loss=0.366514 train_accuracy=0.889383 test_loss=0.132092 test_accuracy=0.958700",
+      "created_at": "2026-12-02T16:42:56.704725+00:00"
+    },
+    {
+      "id": 43,
+      "stream": "stdout",
+      "message": "2026-12-02T16:43:08.151561+00:00 progress epoch=2/5 batch=93/938",
+      "created_at": "2026-12-02T16:43:08.152559+00:00"
+    },
+    {
+      "id": 44,
+      "stream": "stdout",
+      "message": "2026-12-02T16:43:13.434669+00:00 progress epoch=2/5 batch=186/938",
+      "created_at": "2026-12-02T16:43:13.435670+00:00"
+    },
+    {
+      "id": 45,
+      "stream": "stdout",
+      "message": "2026-12-02T16:43:18.473748+00:00 progress epoch=2/5 batch=279/938",
+      "created_at": "2026-12-02T16:43:18.473748+00:00"
+    },
+    {
+      "id": 46,
+      "stream": "stdout",
+      "message": "2026-12-02T16:43:24.850838+00:00 progress epoch=2/5 batch=372/938",
+      "created_at": "2026-12-02T16:43:24.851841+00:00"
+    },
+    {
+      "id": 47,
+      "stream": "stdout",
+      "message": "2026-12-02T16:43:29.259164+00:00 progress epoch=2/5 batch=465/938",
+      "created_at": "2026-12-02T16:43:29.259164+00:00"
+    },
+    {
+      "id": 48,
+      "stream": "stdout",
+      "message": "2026-12-02T16:43:32.842103+00:00 progress epoch=2/5 batch=558/938",
+      "created_at": "2026-12-02T16:43:32.842103+00:00"
+    },
+    {
+      "id": 49,
+      "stream": "stdout",
+      "message": "2026-12-02T16:43:37.060150+00:00 progress epoch=2/5 batch=651/938",
+      "created_at": "2026-12-02T16:43:37.061151+00:00"
+    },
+    {
+      "id": 50,
+      "stream": "stdout",
+      "message": "2026-12-02T16:43:40.598555+00:00 progress epoch=2/5 batch=744/938",
+      "created_at": "2026-12-02T16:43:40.598555+00:00"
+    },
+    {
+      "id": 51,
+      "stream": "stdout",
+      "message": "2026-12-02T16:43:44.109355+00:00 progress epoch=2/5 batch=837/938",
+      "created_at": "2026-12-02T16:43:44.109355+00:00"
+    },
+    {
+      "id": 52,
+      "stream": "stdout",
+      "message": "2026-12-02T16:43:47.672576+00:00 progress epoch=2/5 batch=930/938",
+      "created_at": "2026-12-02T16:43:47.673579+00:00"
+    },
+    {
+      "id": 53,
+      "stream": "stdout",
+      "message": "2026-12-02T16:43:47.969074+00:00 progress epoch=2/5 batch=938/938",
+      "created_at": "2026-12-02T16:43:47.970028+00:00"
+    },
+    {
+      "id": 54,
+      "stream": "stdout",
+      "message": "2026-12-02T16:43:52.045937+00:00 epoch=2/5 training_loss=0.106976 train_accuracy=0.967033 test_loss=0.069973 test_accuracy=0.977800",
+      "created_at": "2026-12-02T16:43:52.045937+00:00"
+    },
+    {
+      "id": 55,
+      "stream": "stdout",
+      "message": "2026-12-02T16:43:55.938157+00:00 progress epoch=3/5 batch=93/938",
+      "created_at": "2026-12-02T16:43:55.939185+00:00"
+    },
+    {
+      "id": 56,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:01.114654+00:00 progress epoch=3/5 batch=186/938",
+      "created_at": "2026-12-02T16:44:01.114654+00:00"
+    },
+    {
+      "id": 57,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:04.463923+00:00 progress epoch=3/5 batch=279/938",
+      "created_at": "2026-12-02T16:44:04.464923+00:00"
+    },
+    {
+      "id": 58,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:09.749174+00:00 progress epoch=3/5 batch=372/938",
+      "created_at": "2026-12-02T16:44:09.750175+00:00"
+    },
+    {
+      "id": 59,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:15.121802+00:00 progress epoch=3/5 batch=465/938",
+      "created_at": "2026-12-02T16:44:15.122798+00:00"
+    },
+    {
+      "id": 60,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:18.825661+00:00 progress epoch=3/5 batch=558/938",
+      "created_at": "2026-12-02T16:44:18.825661+00:00"
+    },
+    {
+      "id": 61,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:22.193669+00:00 progress epoch=3/5 batch=651/938",
+      "created_at": "2026-12-02T16:44:22.193669+00:00"
+    },
+    {
+      "id": 62,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:26.302550+00:00 progress epoch=3/5 batch=744/938",
+      "created_at": "2026-12-02T16:44:26.303546+00:00"
+    },
+    {
+      "id": 63,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:30.937725+00:00 progress epoch=3/5 batch=837/938",
+      "created_at": "2026-12-02T16:44:30.937725+00:00"
+    },
+    {
+      "id": 64,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:34.586064+00:00 progress epoch=3/5 batch=930/938",
+      "created_at": "2026-12-02T16:44:34.586064+00:00"
+    },
+    {
+      "id": 65,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:34.861601+00:00 progress epoch=3/5 batch=938/938",
+      "created_at": "2026-12-02T16:44:34.862600+00:00"
+    },
+    {
+      "id": 66,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:39.048915+00:00 epoch=3/5 training_loss=0.075294 train_accuracy=0.976583 test_loss=0.069540 test_accuracy=0.977500",
+      "created_at": "2026-12-02T16:44:39.048915+00:00"
+    },
+    {
+      "id": 67,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:43.535958+00:00 progress epoch=4/5 batch=93/938",
+      "created_at": "2026-12-02T16:44:43.535958+00:00"
+    },
+    {
+      "id": 68,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:48.533306+00:00 progress epoch=4/5 batch=186/938",
+      "created_at": "2026-12-02T16:44:48.534308+00:00"
+    },
+    {
+      "id": 69,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:54.332310+00:00 progress epoch=4/5 batch=279/938",
+      "created_at": "2026-12-02T16:44:54.333317+00:00"
+    },
+    {
+      "id": 70,
+      "stream": "stdout",
+      "message": "2026-12-02T16:44:59.737654+00:00 progress epoch=4/5 batch=372/938",
+      "created_at": "2026-12-02T16:44:59.738655+00:00"
+    },
+    {
+      "id": 71,
+      "stream": "stdout",
+      "message": "2026-12-02T16:45:06.245055+00:00 progress epoch=4/5 batch=465/938",
+      "created_at": "2026-12-02T16:45:06.245055+00:00"
+    },
+    {
+      "id": 72,
+      "stream": "stdout",
+      "message": "2026-12-02T16:45:12.332107+00:00 progress epoch=4/5 batch=558/938",
+      "created_at": "2026-12-02T16:45:12.333130+00:00"
+    },
+    {
+      "id": 73,
+      "stream": "stdout",
+      "message": "2026-12-02T16:45:19.015660+00:00 progress epoch=4/5 batch=651/938",
+      "created_at": "2026-12-02T16:45:19.015660+00:00"
+    },
+    {
+      "id": 74,
+      "stream": "stdout",
+      "message": "2026-12-02T16:45:24.719817+00:00 progress epoch=4/5 batch=744/938",
+      "created_at": "2026-12-02T16:45:24.719817+00:00"
+    },
+    {
+      "id": 75,
+      "stream": "stdout",
+      "message": "2026-12-02T16:45:31.744734+00:00 progress epoch=4/5 batch=837/938",
+      "created_at": "2026-12-02T16:45:31.745734+00:00"
+    },
+    {
+      "id": 76,
+      "stream": "stdout",
+      "message": "2026-12-02T16:45:38.646948+00:00 progress epoch=4/5 batch=930/938",
+      "created_at": "2026-12-02T16:45:38.647957+00:00"
+    },
+    {
+      "id": 77,
+      "stream": "stdout",
+      "message": "2026-12-02T16:45:39.137677+00:00 progress epoch=4/5 batch=938/938",
+      "created_at": "2026-12-02T16:45:39.137677+00:00"
+    },
+    {
+      "id": 78,
+      "stream": "stdout",
+      "message": "2026-12-02T16:45:47.859191+00:00 epoch=4/5 training_loss=0.059849 train_accuracy=0.981417 test_loss=0.047341 test_accuracy=0.983200",
+      "created_at": "2026-12-02T16:45:47.860185+00:00"
+    },
+    {
+      "id": 79,
+      "stream": "stdout",
+      "message": "2026-12-02T16:45:54.074125+00:00 progress epoch=5/5 batch=93/938",
+      "created_at": "2026-12-02T16:45:54.075123+00:00"
+    },
+    {
+      "id": 80,
+      "stream": "stdout",
+      "message": "2026-12-02T16:45:59.412167+00:00 progress epoch=5/5 batch=186/938",
+      "created_at": "2026-12-02T16:45:59.413185+00:00"
+    },
+    {
+      "id": 81,
+      "stream": "stdout",
+      "message": "2026-12-02T16:46:04.509918+00:00 progress epoch=5/5 batch=279/938",
+      "created_at": "2026-12-02T16:46:04.509918+00:00"
+    },
+    {
+      "id": 82,
+      "stream": "stdout",
+      "message": "2026-12-02T16:46:10.322446+00:00 progress epoch=5/5 batch=372/938",
+      "created_at": "2026-12-02T16:46:10.322446+00:00"
+    },
+    {
+      "id": 83,
+      "stream": "stdout",
+      "message": "2026-12-02T16:46:15.673375+00:00 progress epoch=5/5 batch=465/938",
+      "created_at": "2026-12-02T16:46:15.674372+00:00"
+    },
+    {
+      "id": 84,
+      "stream": "stdout",
+      "message": "2026-12-02T16:46:21.369124+00:00 progress epoch=5/5 batch=558/938",
+      "created_at": "2026-12-02T16:46:21.370116+00:00"
+    },
+    {
+      "id": 85,
+      "stream": "stdout",
+      "message": "2026-12-02T16:46:26.856732+00:00 progress epoch=5/5 batch=651/938",
+      "created_at": "2026-12-02T16:46:26.856732+00:00"
+    },
+    {
+      "id": 86,
+      "stream": "stdout",
+      "message": "2026-12-02T16:46:31.053474+00:00 progress epoch=5/5 batch=744/938",
+      "created_at": "2026-12-02T16:46:31.053474+00:00"
+    },
+    {
+      "id": 87,
+      "stream": "stdout",
+      "message": "2026-12-02T16:46:35.943404+00:00 progress epoch=5/5 batch=837/938",
+      "created_at": "2026-12-02T16:46:35.944433+00:00"
+    },
+    {
+      "id": 88,
+      "stream": "stdout",
+      "message": "2026-12-02T16:46:40.431947+00:00 progress epoch=5/5 batch=930/938",
+      "created_at": "2026-12-02T16:46:40.432953+00:00"
+    },
+    {
+      "id": 89,
+      "stream": "stdout",
+      "message": "2026-12-02T16:46:40.716592+00:00 progress epoch=5/5 batch=938/938",
+      "created_at": "2026-12-02T16:46:40.717108+00:00"
+    },
+    {
+      "id": 90,
+      "stream": "stdout",
+      "message": "2026-12-02T16:46:45.226957+00:00 epoch=5/5 training_loss=0.049948 train_accuracy=0.984117 test_loss=0.043884 test_accuracy=0.985600",
+      "created_at": "2026-12-02T16:46:45.226957+00:00"
+    },
+    {
+      "id": 91,
+      "stream": "stdout",
+      "message": "2026-12-02T16:46:45.252958+00:00 status=completed",
+      "created_at": "2026-12-02T16:46:45.252958+00:00"
+    },
+    {
+      "id": 92,
+      "stream": "stdout",
+      "message": "Run artifacts: C:\\Projects\\PAPER2PRODUCT\\backend\\experiments\\lenet_mnist\\runs\\20261202T164109457137Z-f4570026",
+      "created_at": "2026-12-02T16:46:45.277953+00:00"
+    }
+  ],
+  "next_log_id": 92,
+  "artifacts": {
+    "metrics": "/runs/48d193c1-5ac9-47d1-9687-0ae1a2370625/artifacts/metrics.json",
+    "config": "/runs/48d193c1-5ac9-47d1-9687-0ae1a2370625/artifacts/config.json",
+    "log": "/runs/48d193c1-5ac9-47d1-9687-0ae1a2370625/artifacts/log.txt",
+    "model": "/runs/48d193c1-5ac9-47d1-9687-0ae1a2370625/artifacts/model.pt"
+  },
+  "device": "cpu"
+}

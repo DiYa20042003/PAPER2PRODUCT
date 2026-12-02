@@ -1,220 +1,181 @@
-# PAPER2PRODUCT
+# Paper2Product: papers say it, we check it
 
-PAPER2PRODUCT is a local research-reproduction workspace. It parses a research-paper PDF, extracts claims tied to source sections, builds a reproduction plan, runs a vetted MNIST experiment, and compares observed metrics with the paper evidence. It stores workflow state in SQLite and presents persisted records in a Next.js dashboard.
+**Paper2Product reads an ML research paper (PDF), extracts its testable claims with verbatim evidence, plans a matching experiment, runs it, and returns a verdict and score you can trace back to the exact sentence in the PDF.**
 
-## Reference paper and experiment
+B.Tech minor project, IIIT Naya Raipur. Proof of concept: LeNet-5 on MNIST from LeCun et al. (1998), *Gradient-based learning applied to document recognition*.
 
-The bundled-at-runtime reference used for the verified demonstration is Yann LeCun, Leon Bottou, Yoshua Bengio, and Patrick Haffner, “Gradient-based learning applied to document recognition,” *Proceedings of the IEEE*, 1998. Its downloaded PDF is `backend/data/papers/lecun98.pdf` in this local workspace; the `backend/data/` directory is intentionally ignored because it also contains the MNIST dataset and SQLite database. The paper discusses MNIST. The implemented experiment trains a LeNet-5-style variant on `torchvision.datasets.MNIST`; it is not an exact reproduction of the paper's full architecture, preprocessing, augmentation, optimizer, or training schedule.
+![Report card](docs/endsem/screenshots/05-report-card.png)
 
-## Implemented workflow roles
+## What it does
 
-These are distinct application services in one API workflow, not autonomous agents:
+| Step | What happens | Where |
+| --- | --- | --- |
+| 1. Upload | PyMuPDF extracts pages, text and sections from the PDF | `app/paper_ingestion.py` |
+| 2. Extract | Claims are extracted by Gemini (if a key is set) or by rules. A claim whose quote is not found verbatim in its section is dropped | `app/paper_analysis.py`, `app/llm_provider.py` |
+| 3. Plan | The vetted LeNet-5/MNIST experiment is paired with quoted evidence: reference values, setup checks, blockers | `app/reproduction_planner.py` |
+| 4. Run | Only the vetted entrypoint runs, as a background subprocess; per-epoch metrics stream into SQLite | `experiments/lenet_mnist/run.py`, `app/experiment_service.py` |
+| 5. Verify | Error ⇄ accuracy are converted explicitly, the gap is computed per claim, then a status and a 60/25/15 score | `app/comparison.py`, `app/reporting.py` |
 
-- **Ingestion:** accepts a local PDF, HTTPS PDF URL, or arXiv identifier; PyMuPDF extracts pages and sections.
-- **Understanding and claim extraction:** uses a configured structured LLM provider (Gemini by default, also OpenAI or Anthropic) when its key is available. Without a provider key, a deterministic rule-based extractor is used and labeled `rule_based` with `confidence_level: lower`.
-- **Reproduction planning:** compares paper quotes with an available experiment configuration and records differences, blockers, and unknowns as “Not identified” rather than inventing details.
-- **Experiment execution:** queues and runs only `backend/experiments/lenet_mnist/run.py` through the vetted LeNet/MNIST entrypoint. It stores real PyTorch metrics, logs, config, and model artifacts.
-- **Evidence verification and comparison:** checks quotes against stored source-section text, compares completed run metrics to a reference metric found in paper evidence, and persists a scored report with observed evidence separated from possible explanations.
+## Architecture
 
-Generated or extracted text is not executed as code.
+```mermaid
+flowchart LR
+    UI["Web UI<br/>(static HTML/JS + Chart.js)"] -->|REST / JSON| API["FastAPI<br/>app/api.py"]
+    API --> ING["Ingestion<br/>PyMuPDF"]
+    API --> EXT["Claim extractor<br/>Gemini → schema check → 3 retries<br/>or rule-based fallback"]
+    EXT --> VER{"Quote found verbatim<br/>in its section?"}
+    VER -- no --> DROP["dropped"]
+    VER -- yes --> DB
+    API --> PLAN["Planner<br/>reference claims + setup checks"]
+    API -->|background task| RUN["Vetted subprocess<br/>experiments.lenet_mnist.run"]
+    RUN -->|"logs, epoch metrics"| DB[("SQLite<br/>9 tables")]
+    RUN --> ART["Run folder<br/>metrics.json · config.json · log.txt · model.pt"]
+    RUN --> CMP["Comparator + scorer<br/>gap, status, 60/25/15 score"]
+    ING --> DB
+    PLAN --> DB
+    CMP --> DB
+    DB --> API
+```
 
-## Requirements
+## Quickstart
 
-- Windows PowerShell instructions below assume the repository is at `C:\Projects\PAPER2PRODUCT`.
-- Python 3.10 and the existing `backend/.venv` for the verified local setup.
-- Node.js and npm compatible with the versions in `frontend/package-lock.json`.
-- Network access is needed on first run if PyTorch must download MNIST or if a PDF must be fetched. Existing local PDF, dataset, and database are ignored runtime files, not tracked deliverables.
+Requires Python 3.10+. The first run downloads MNIST (~11 MB) through torchvision.
 
-## Local Windows deployment
-
-The supported local launcher starts the API and frontend, waits for API health
-and a responding dashboard, then opens the browser. Install Python 3.10, Node.js
-and npm first. From the repository root, create the virtual environment and
-install dependencies once:
+**Windows (PowerShell)**
 
 ```powershell
-cd C:\Projects\PAPER2PRODUCT\backend
 py -3.10 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-cd ..\frontend
-npm ci
-cd ..
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python run.py            # opens http://127.0.0.1:8000
 ```
 
-Edit root `.env` for `API_PORT`, `FRONTEND_PORT`, `NEXT_PUBLIC_API_URL`, and
-`PAPER2PRODUCT_CORS_ORIGINS`. The frontend API URL is embedded at build time in
-production mode, so set it before starting/building. Process environment values
-take precedence over `.env`. Optional provider keys can also be set there; with
-no configured provider key, analysis uses the labeled rule-based fallback.
-Never commit `.env` or real keys.
+**Linux / macOS / Git Bash**
 
-Start the development servers and open the dashboard:
-
-```powershell
-.\scripts\start.ps1
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+make demo                              # or: python run.py, or scripts/demo.sh
 ```
 
-The launcher activates `backend/.venv`, starts Uvicorn and Next.js, checks
-`/health` and the dashboard for HTTP 200, then opens the browser. To run the
-production frontend, it runs `next build` and starts `next start`:
+**Docker** (one command; data persists in a named volume)
 
-```powershell
-.\scripts\start.ps1 -Production
+```bash
+docker compose up --build              # http://localhost:8000
 ```
 
-Stop processes started by the launcher:
+Optional: copy `.env.example` to `.env` and set `GEMINI_API_KEY` to enable LLM extraction. Without a key every claim is labelled `rule_based` with lower confidence.
 
-```powershell
-.\scripts\stop.ps1
+### Demo flow
+
+1. Drag `lecun98.pdf` into the Upload step, or pick it from the library.
+2. **Extract claims**, then **Create plan**, then **Start training** (full: 5 epochs on all of MNIST; quick: 1 epoch on a subset, labelled as a smoke run).
+3. Watch the progress bar, the loss and accuracy curves and the log, then open **Verify**.
+4. If live training is too slow, use **Load last real run**. It opens the most recent stored full run and shows a banner, "Loaded from run <id> on <date>", so it is never presented as live.
+
+## API
+
+Interactive docs at `/docs`. All requests and responses use Pydantic schemas. Errors are 404 (missing), 409 (wrong order, BLOCKED plan, or a run already active) or 422 (invalid input).
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Liveness, LLM mode, counts, active run |
+| POST | `/papers` | Upload a PDF (multipart), then ingest it; returns `paper_id`, title, pages, sections |
+| POST | `/papers/ingest` | Ingest a local path, HTTPS URL or arXiv id |
+| GET | `/papers`, `/papers/{id}` | Library and paper detail |
+| POST | `/papers/{id}/analyze` | Claims with evidence, `llm`/`rule_based` mode and confidence (`{"mode": "auto" \| "rule_based"}`) |
+| GET | `/papers/{id}/claims` | Stored claims |
+| POST / GET | `/papers/{id}/plan` | Evidence-backed plan, setup differences and blockers |
+| POST | `/papers/{id}/run` | Start training in the background (`{"mode": "full" \| "quick"}`); returns `run_id` |
+| GET | `/runs`, `/runs/{id}` | Past runs; status (queued/running/done/failed), per-epoch metrics, progress, logs |
+| GET | `/runs/{id}/artifacts/{file}` | `metrics.json`, `config.json`, `log.txt`, `model.pt` |
+| GET | `/papers/{id}/report` | Verdict, per-claim comparison, score breakdown, evidence, artefact links |
+| GET | `/papers/{id}/report.md`, `.html` | Downloadable Markdown and printable HTML (print to PDF) report |
+
+## Honesty rules
+
+1. **Real metrics only.** No hard-coded, mocked or invented numbers in code, UI, README or demo data. Every number comes from a run's `metrics.json` or a quoted PDF sentence.
+2. **References come from the PDF text.** If no test-error value is quoted, the verdict is `REFERENCE_UNAVAILABLE` with lower confidence and no score. Nothing is filled in from memory.
+3. **Explicit conversion.** `accuracy = 1 − error% / 100` and `error = 1 − accuracy`, shown in the UI and covered by tests.
+4. **Only vetted code runs.** The API only ever executes `experiments.lenet_mnist.run` as a subprocess with validated arguments. Generated text is never executed.
+5. **Tests before milestones.** One commit per milestone; see [docs/PROGRESS.md](docs/PROGRESS.md).
+
+## How the verdict is computed
+
+For each reference claim parsed from the PDF:
+
+- `gap = |(1 − measured_accuracy) − reference_error|`, reported in percentage points (pp)
+- Status:
+  - `SETUP_MISMATCH` if a claim-defining condition differs (for example, the claim used distorted training data and our run did not).
+  - Otherwise `REPRODUCED` if every known setup check matches and the gap ≤ 0.5 pp.
+  - Otherwise `PARTIALLY_REPRODUCED` if the gap ≤ 2 pp.
+  - Otherwise `NOT_REPRODUCED`.
+- `score = 60 × metric + 25 × setup + 15 × evidence`, where:
+  - metric = `max(0, 1 − gap / 2 pp)`
+  - setup = matched / known setup checks for that claim
+  - evidence = mean(fraction of quotes verified verbatim, extraction confidence: 0.75 for LLM, 0.35 for rules)
+- Confidence: high (evidence ≥ 0.8), medium (≥ 0.5), otherwise lower.
+
+All thresholds and weights live in `backend/app/config.py`.
+
+## Results (real run, 2026-12-02)
+
+Full pipeline through the API on the real PDF: 5 epochs, all 60,000/10,000 MNIST images, CPU only (Intel Core i5-8250U), 335.8 s of training.
+Details, per-epoch table and curves: [docs/endsem/results.md](docs/endsem/results.md).
+
+| Claim quoted from the PDF (§III) | Paper error → accuracy | Our accuracy → error | Gap | Status | Score |
+| --- | --- | --- | --- | --- | --- |
+| Standard training: "…stabilizes … at 0.95%." | 0.95% → 99.05% | 98.56% → 1.44% | 0.49 pp | Partially reproduced | **62.57** (45.30 + 7.14 + 10.13) |
+| Distorted training data: "…dropped to 0.8%…" | 0.8% → 99.20% | 98.56% → 1.44% | 0.64 pp | Setup mismatch (our run has no distortions) | 54.50 |
+
+Extraction ran in `rule_based` mode (120 verified facts, 0 dropped; 8/8 evidence quotes verified). LLM mode was **not run**: no Gemini key was available on the build machine.
+
+![Accuracy per epoch](docs/endsem/curves/accuracy.png)
+
+### Screenshots
+
+| Upload | Claims | Plan |
+| --- | --- | --- |
+| ![Upload](docs/endsem/screenshots/01-upload.png) | ![Claims](docs/endsem/screenshots/02-claims.png) | ![Plan](docs/endsem/screenshots/03-plan.png) |
+| **Run** | **Verify** | |
+| ![Run](docs/endsem/screenshots/04-run.png) | ![Report](docs/endsem/screenshots/05-report-card.png) | |
+
+
+## Project layout
+
+```
+run.py                      one-command launcher (API + UI)
+backend/app/                FastAPI app, services, config, static UI
+backend/experiments/lenet_mnist/   the only executable experiment (vetted)
+backend/tests/              pytest + TestClient suite
+backend/scripts/run_m9_e2e.py      end-to-end run through the live API
+scripts/                    demo.sh, start.ps1, capture_screenshots.py, plot_curves.py, backup.ps1
+docs/PROGRESS.md            milestone log;  docs/endsem/  results, screenshots, demo script, viva Q&A
 ```
 
-API health and OpenAPI are at `http://127.0.0.1:<API_PORT>/health` and
-`/docs`; frontend is at `http://localhost:<FRONTEND_PORT>`. For example, with
-the default ports these resolve to `http://127.0.0.1:8000/health`,
-`http://127.0.0.1:8000/docs`, and `http://localhost:3000`.
+## Tests and quality
 
-The backend also reads provider-only settings from `backend/.env` for direct
-manual Uvicorn launches. The supported launcher reads the root `.env` and
-passes its values to both services.
-
-### Deployment verification (2026-11-03)
-
-The launcher was exercised on this Windows machine in development and
-production mode, with default ports and with custom ports `8101`/`3101`.
-Observed readiness included `API health: HTTP 200`,
-`Frontend: HTTP 200`, and a configured CORS preflight returning HTTP 200 with
-`Access-Control-Allow-Origin: http://localhost:3102`. Production mode ran
-`next build`, started the production server, and returned HTTP 200 from both
-the API and dashboard.
-
-A clean local clone was prepared with the commands in this README and launched
-using `scripts/start.ps1`; the API health endpoint and dashboard both returned
-HTTP 200, then `scripts/stop.ps1` stopped both recorded processes. The first
-Next.js startup/build attempt can stop at the security advisory notice; retry
-after acknowledging it was successful in these checks.
-
-**Security limitation:** the installed Next.js `16.4.0` emitted a known
-security-vulnerability warning. Clean-clone `npm ci` reported 18 dependency
-vulnerabilities (16 moderate, 1 high, 1 critical). This deployment check did
-not upgrade dependencies. Do not expose this development deployment to the
-public internet; review and apply the vendor security update before publishing
-or hosting it.
-
-## Backup
-
-Create a ZIP containing the committed source, the latest completed run's
-`metrics.json`, `config.json`, and `log.txt`, plus the local SQLite database:
-
-```powershell
-.\scripts\backup.ps1
+```bash
+pip install -r requirements-dev.txt
+cd backend && python -m pytest tests -q          # or: make test / make cov
+python -m ruff check backend run.py scripts && python -m ruff format --check backend run.py scripts
 ```
 
-The archive is written under `local-backups/`, which is ignored by Git. It
-does not include `.env`, downloaded MNIST data, or model weights. Store the ZIP
-somewhere separate from the laptop for disaster recovery.
+## Limitations
 
-The backup command was run successfully against the local database and the
-latest completed run. It printed the ZIP member list, including
-`local-data/paper2product.sqlite3` and `recorded-run/{metrics.json,config.json,log.txt}`.
-The produced archive was
-`local-backups/paper2product-backup-20261103-124803-e035340.zip` on the
-verification machine; local backups are ignored and are not committed.
+- The model is a **LeNet-5-style variant**, not an exact LeNet-5. It uses ReLU instead of scaled tanh, average pooling, a fully connected C3 layer, a linear 10-logit output instead of RBF units, 28×28 input instead of 32×32, Adam for 5 epochs instead of the paper's 20-pass schedule, and no distortions. Each of these is recorded as a setup difference with its PDF quote.
+- The evidence anchors (which sentences describe dataset, architecture and results) are specific to the vetted LeNet-5/MNIST profile. Another MNIST paper gets "Not identified" checks; a non-MNIST paper is BLOCKED.
+- Rule-based extraction is noisy and lower-confidence. Verbatim-quote validation proves that a quote exists in the PDF, not that it was interpreted correctly.
+- A single run with one seed is reported; seed variance is not measured.
+- The score is a transparent summary heuristic, not a statistical test. Possible explanations of a gap are listed but not proven.
+- SQLite with one active run at a time; no authentication. Do not expose it to the internet.
 
-The dashboard loads persisted paper and experiment records from the API; it
-does not seed or substitute mock data. Select the paper in the library, inspect
-the source-backed claims and reproduction-plan differences, review the saved
-run's charts and process logs, and inspect the evidence comparison and score.
-PDF upload and URL/arXiv/local-path ingestion controls are also available.
+## Future work
 
-For a five-command walkthrough, talk track, network/provider fallback, and captured UI screenshots, see [docs/DEMO.md](docs/DEMO.md).
+- Let the LLM tag reference claims and conditions, so other papers need no hand-written evidence anchors.
+- More vetted experiment templates (e.g. a CIFAR-10 CNN) behind the same plan/run/verify contract.
+- Multiple seeds with confidence intervals; a variant closer to LeNet-5 (tanh, 32×32 padding, RBF output).
+- Better PDF table extraction for result tables.
 
-## Collaborating
+## License
 
-Clone the private repository and start the local demo with:
-
-```powershell
-git clone https://github.com/DiYa20042003/PAPER2PRODUCT.git
-cd PAPER2PRODUCT
-.\scripts\start.ps1
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, tests, branch naming, and
-pull request expectations. The pull request checklist is in
-[.github/pull_request_template.md](.github/pull_request_template.md).
-
-The GitHub Actions workflow runs backend tests and frontend lint, typecheck,
-and production build. **CI is untested until it has run on GitHub.** The build
-step retries up to three times because the current Next.js security advisory
-gate stopped two of three local build attempts; one local attempt passed.
-
-### First-run API demo
-
-A clean checkout has no persisted papers or experiments because the SQLite database, downloaded PDFs, and MNIST data are local runtime files. With the backend running, execute this bounded demo in a second PowerShell window from any directory. It fetches the LeCun paper, analyzes it, runs one epoch on MNIST subsets, and creates a plan and comparison from that completed run:
-
-```powershell
-$api = "http://localhost:8000"
-$paper = Invoke-RestMethod -Method Post -Uri "$api/papers/ingest" -ContentType "application/json" -Body (@{
-    source_type = "url"
-    source_ref = "https://hal.science/hal-03926082/document"
-} | ConvertTo-Json)
-
-Invoke-RestMethod -Method Post -Uri "$api/papers/$($paper.id)/analyze" -ContentType "application/json" -Body "{}" | Out-Null
-$experiment = Invoke-RestMethod -Method Post -Uri "$api/experiments" -ContentType "application/json" -Body (@{
-    paper_id = $paper.id
-    epochs = 1
-    batch_size = 64
-    learning_rate = 0.001
-    device = "auto"
-    max_train_samples = 256
-    max_test_samples = 128
-} | ConvertTo-Json)
-
-do {
-    Start-Sleep -Seconds 2
-    $experiment = Invoke-RestMethod -Uri "$api/experiments/$($experiment.id)"
-} while ($experiment.status -in @("QUEUED", "RUNNING"))
-if ($experiment.status -ne "COMPLETED") {
-    throw "Experiment ended with status $($experiment.status): $($experiment.error)"
-}
-
-$plan = Invoke-RestMethod -Method Post -Uri "$api/papers/$($paper.id)/plan" -ContentType "application/json" -Body (@{
-    experiment_id = $experiment.id
-} | ConvertTo-Json)
-$comparison = Invoke-RestMethod -Method Post -Uri "$api/plans/$($plan.plan_id)/compare" -ContentType "application/json" -Body "{}"
-Invoke-RestMethod -Uri "$api/papers/$($paper.id)/report"
-```
-
-The first run downloads the MNIST archives even though training and evaluation are capped. This small subset is only a workflow/UI smoke demo; its metrics are not a paper reproduction result. For a full run, use the experiment controls with default full MNIST data and five epochs, or run the CLI command below; that can take many minutes on CPU. Open or refresh the dashboard after the demo to inspect the newly persisted paper, run, plan, logs, metrics, and comparison.
-
-## Tests and checks
-
-Backend tests (run from `backend/`):
-
-```powershell
-.venv\Scripts\python.exe -m pytest tests -q
-```
-
-The standalone full-data M1 CLI (also run from `backend/`) is:
-
-```powershell
-.venv\Scripts\python.exe -m experiments.lenet_mnist.run --epochs 5 --batch-size 64 --lr 0.001 --device auto
-```
-
-Frontend checks (run from `frontend/`):
-
-```powershell
-npm run lint
-npm run typecheck
-npm run build
-```
-
-The tests cover ingestion, analysis provenance, planning, comparison/scoring, API contracts, and real subprocess experiment orchestration. A CPU MNIST run may take several minutes depending on machine and dataset availability.
-
-## Known limitations and future work
-
-- The current model is a LeNet-5-style variant, not an exact reconstruction of the 1998 paper's model and preprocessing.
-- Rule-based extraction has lower confidence and can return noisy candidates; evidence validation verifies source quotation but does not establish semantic correctness.
-- Reported comparison scores are evidence summaries, not proof of causal explanations or exact scientific replication.
-- The local workflow uses SQLite and a single vetted experiment runner; it is not a general-purpose arbitrary-code execution or distributed-agent platform.
-- Future work could improve PDF layout/table extraction, add reviewable claim curation and authentication, support additional constrained experiments, and provide more explicit report export formats.
+MIT, see [LICENSE](LICENSE). Chart.js (MIT) is vendored in `backend/app/static/vendor/`.

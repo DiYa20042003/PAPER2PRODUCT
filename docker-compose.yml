@@ -1,0 +1,18 @@
+# One-command startup: docker compose up --build   ->  http://localhost:8000
+services:
+  paper2product:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PAPER2PRODUCT_CORS_ORIGINS: http://localhost:8000,http://127.0.0.1:8000
+    volumes:
+      # SQLite database, uploaded PDFs, MNIST download and run folders persist here.
+      - paper2product-data:/data
+    restart: unless-stopped
+
+volumes:
+  paper2product-data:

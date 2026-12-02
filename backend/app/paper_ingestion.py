@@ -11,12 +11,10 @@ from typing import Any
 import fitz
 from sqlalchemy.orm import sessionmaker
 
+from app.config import MAX_PDF_BYTES, PAPERS_DIR
 from app.models import Paper, PaperSection
 
-
-BACKEND_DIRECTORY = Path(__file__).resolve().parents[1]
-PAPERS_DIRECTORY = BACKEND_DIRECTORY / "data" / "papers"
-MAX_PDF_BYTES = 50 * 1024 * 1024
+PAPERS_DIRECTORY = PAPERS_DIR
 ROMAN_HEADING = re.compile(r"^[IVXLCDM]+\.$")
 APPENDIX_HEADING = re.compile(r"^APPENDIX\s+[A-Z0-9]+$", re.IGNORECASE)
 AUTHOR_SEPARATOR = re.compile(r",\s*(?:and\s+)?")
@@ -151,6 +149,7 @@ def ingest_pdf(
     source: str = "local",
     source_ref: str | None = None,
 ) -> int:
+    """Parse a PDF with PyMuPDF and persist the paper and its sections; return its id."""
     path = Path(pdf_path).expanduser().resolve()
     metadata, pages, sections = _read_pdf(path)
     title = str(metadata.get("title") or "").strip()
@@ -165,9 +164,7 @@ def ingest_pdf(
     )
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     stored_metadata = {
-        key: value
-        for key, value in metadata.items()
-        if isinstance(value, (str, int, float, bool)) or value is None
+        key: value for key, value in metadata.items() if isinstance(value, (str, int, float, bool)) or value is None
     }
     stored_metadata.update({"pdf_path": str(path), "sha256": digest})
 

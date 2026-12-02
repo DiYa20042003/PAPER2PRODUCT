@@ -1,0 +1,24 @@
+[project]
+name = "paper2product"
+version = "1.0.0"
+description = "Papers say it, we check it: evidence-backed verification of ML paper claims."
+requires-python = ">=3.10"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["backend/app/static", "frontend", "local-backups"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["B008", "E501", "UP038"]  # FastAPI Depends defaults; formatter owns line length
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+pythonpath = ["backend"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "experiments", "tests"]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/app/reporting.py" = ["E501"]  # HTML template lines

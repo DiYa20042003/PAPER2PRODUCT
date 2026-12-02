@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paper2Product: papers say it, we check it</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232457c5'/%3E%3Cpath d='M9 17l5 5 9-11' stroke='white' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="28" height="28"><rect width="32" height="32" rx="7" fill="var(--accent)"/><path d="M9 17l5 5 9-11" stroke="#fff" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <div>
+        <h1>Paper2Product</h1>
+        <p class="tagline">papers say it, we check it</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="health-pill" class="pill pill-muted">Connecting…</span>
+      <button id="load-last-run" class="btn btn-secondary" type="button">Load last real run</button>
+    </div>
+  </header>
+
+  <div id="archive-banner" class="banner" hidden></div>
+
+  <nav class="stepper" aria-label="Pipeline steps">
+    <ol id="stepper"></ol>
+  </nav>
+
+  <main id="main">
+    <!-- Step 1: Upload -->
+    <section class="step" data-step="1" aria-labelledby="h-upload">
+      <div class="step-head">
+        <h2 id="h-upload">1 · Upload a paper</h2>
+        <p class="muted">Drop a research-paper PDF. PyMuPDF extracts its text, pages and sections.</p>
+      </div>
+      <label id="dropzone" class="dropzone" tabindex="0">
+        <input id="file-input" type="file" accept="application/pdf,.pdf" hidden>
+        <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <strong>Drag &amp; drop a PDF here</strong>
+        <span class="muted">or click to browse · max 50 MB</span>
+      </label>
+      <div class="library">
+        <label for="library-select" class="muted">Or open a paper already in the library:</label>
+        <select id="library-select"><option value="">Loading…</option></select>
+      </div>
+      <div id="paper-view"></div>
+    </section>
+
+    <!-- Step 2: Extract -->
+    <section class="step" data-step="2" aria-labelledby="h-extract" hidden>
+      <div class="step-head">
+        <h2 id="h-extract">2 · Extract testable claims</h2>
+        <p class="muted">Each claim keeps the exact sentence it came from. A quote that is not found verbatim in its section is dropped.</p>
+      </div>
+      <div class="toolbar">
+        <div class="segmented" role="radiogroup" aria-label="Extraction mode">
+          <label><input type="radio" name="extract-mode" value="auto" checked> Auto (LLM if a key is set)</label>
+          <label><input type="radio" name="extract-mode" value="rule_based"> Rule-based only</label>
+        </div>
+        <button id="extract-btn" class="btn btn-primary" type="button">Extract claims</button>
+      </div>
+      <div id="claims-view"></div>
+    </section>
+
+    <!-- Step 3: Plan -->
+    <section class="step" data-step="3" aria-labelledby="h-plan" hidden>
+      <div class="step-head">
+        <h2 id="h-plan">3 · Plan the experiment</h2>
+        <p class="muted">The plan pairs the vetted LeNet-5/MNIST experiment with quoted evidence and lists every setup difference.</p>
+      </div>
+      <div class="toolbar"><button id="plan-btn" class="btn btn-primary" type="button">Create plan</button></div>
+      <div id="plan-view"></div>
+    </section>
+
+    <!-- Step 4: Run -->
+    <section class="step" data-step="4" aria-labelledby="h-run" hidden>
+      <div class="step-head">
+        <h2 id="h-run">4 · Run the experiment</h2>
+        <p class="muted">Only the vetted entrypoint <code>experiments.lenet_mnist.run</code> is executed. Metrics are written to SQLite every epoch.</p>
+      </div>
+      <div class="toolbar" id="run-toolbar">
+        <div class="segmented" role="radiogroup" aria-label="Run mode">
+          <label><input type="radio" name="run-mode" value="full" checked> Full run (5 epochs, all of MNIST)</label>
+          <label><input type="radio" name="run-mode" value="quick"> Quick smoke run (1 epoch, subset)</label>
+        </div>
+        <button id="run-btn" class="btn btn-primary" type="button">Start training</button>
+      </div>
+      <div id="run-view"></div>
+    </section>
+
+    <!-- Step 5: Verify -->
+    <section class="step" data-step="5" aria-labelledby="h-verify" hidden>
+      <div class="step-head">
+        <h2 id="h-verify">5 · Verify</h2>
+        <p class="muted">Measured result vs. the values quoted in the paper, with every conversion shown.</p>
+      </div>
+      <div id="report-view"></div>
+      <div class="card">
+        <div class="card-head">
+          <h3>Past runs</h3>
+          <span class="muted small">Read from SQLite</span>
+        </div>
+        <div id="past-runs"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer muted small">
+    Real metrics only · references parsed from the PDF text · only the vetted LeNet-5 entrypoint is executed ·
+    <a href="/docs" target="_blank" rel="noopener">API docs</a>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/vendor/chart.umd.min.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+{
+  "batch_size": 64,
+  "dataset": "torchvision.datasets.MNIST",
+  "epochs": 5,
+  "learning_rate": 0.001,
+  "max_test_samples": null,
+  "max_train_samples": null,
+  "model_spec": {
+    "input_shape": [
+      1,
+      28,
+      28
+    ],
+    "layers": [
+      "Conv2d(1, 6, kernel_size=5) + ReLU",
+      "AvgPool2d(kernel_size=2, stride=2)",
+      "Conv2d(6, 16, kernel_size=5) + ReLU",
+      "AvgPool2d(kernel_size=2, stride=2)",
+      "Flatten",
+      "Linear(256, 120) + ReLU",
+      "Linear(120, 84) + ReLU",
+      "Linear(84, 10)"
+    ],
+    "name": "LeNet-5-style variant"
+  },
+  "optimizer": "Adam",
+  "preprocessing": "torchvision.transforms.ToTensor(); no additional augmentation",
+  "requested_device": "auto",
+  "run_id": "20261202T164109457137Z-f4570026",
+  "seed": 42,
+  "timestamp": "2026-12-02T16:41:09.461285+00:00"
+}
