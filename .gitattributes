@@ -3,3 +3,6 @@
 *.png binary
 *.pdf binary
 *.js text eol=lf
+Makefile text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf
