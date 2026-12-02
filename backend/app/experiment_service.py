@@ -13,21 +13,49 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import delete
 from sqlalchemy.orm import sessionmaker
 
+from app.config import BACKEND_DIR, RUNS_DIR, VETTED_ENTRYPOINT
 from app.models import Artifact, Experiment, ExperimentLog, Metric
 
-
-BACKEND_DIRECTORY = Path(__file__).resolve().parents[1]
-RUNS_DIRECTORY = BACKEND_DIRECTORY / "experiments" / "lenet_mnist" / "runs"
+BACKEND_DIRECTORY = BACKEND_DIR
+RUNS_DIRECTORY = RUNS_DIR
+EPOCH_METRIC_NAMES = ("training_loss", "train_accuracy", "test_loss", "test_accuracy")
+EPOCH_LINE = re.compile(r"epoch=(\d+)/\d+\s+(.*)$")
 
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def parse_epoch_line(line: str) -> tuple[int, dict[str, float]] | None:
+    """Parse an M1 ``epoch=E/N key=value ...`` log line into finite metrics."""
+    match = EPOCH_LINE.search(line)
+    if match is None or "progress" in line:
+        return None
+    values: dict[str, float] = {}
+    for pair in match.group(2).split():
+        key, _, raw = pair.partition("=")
+        if key in EPOCH_METRIC_NAMES:
+            try:
+                value = float(raw)
+            except ValueError:
+                continue
+            if math.isfinite(value):
+                values[key] = value
+    return (int(match.group(1)), values) if values else None
+
+
 def _save_log(session_factory: sessionmaker, experiment_id: str, stream: str, line: str) -> None:
+    parsed = parse_epoch_line(line) if stream == "stdout" else None
     with session_factory() as session:
+        if parsed is not None:
+            epoch, values = parsed
+            for name, value in values.items():
+                session.add(
+                    Metric(experiment_id=experiment_id, name=name, value=value, epoch=epoch)
+                )
         session.add(
             ExperimentLog(
                 experiment_id=experiment_id,
@@ -78,9 +106,11 @@ def _store_artifacts_and_metrics(
         metrics_path = paths["metrics"]
         if metrics_path.is_file():
             payload = json.loads(metrics_path.read_text(encoding="utf-8"))
+            # metrics.json is authoritative: replace the live values parsed from logs.
+            session.execute(delete(Metric).where(Metric.experiment_id == experiment_id))
             for epoch_data in payload.get("epochs", []):
                 epoch = epoch_data.get("epoch")
-                for name in ("training_loss", "test_loss", "test_accuracy"):
+                for name in EPOCH_METRIC_NAMES:
                     value = epoch_data.get(name)
                     if isinstance(value, (int, float)) and math.isfinite(value):
                         session.add(
@@ -113,7 +143,7 @@ def _build_command(
     command = [
         sys.executable,
         "-m",
-        "experiments.lenet_mnist.run",
+        VETTED_ENTRYPOINT,
         "--epochs",
         str(epochs),
         "--batch-size",
@@ -143,6 +173,7 @@ def queue_m1_experiment(
     max_test_samples: int | None = None,
     timeout_seconds: float = 3600,
 ) -> str:
+    """Persist a QUEUED experiment row for the vetted M1 command and return its id."""
     if timeout_seconds <= 0 or not math.isfinite(timeout_seconds):
         raise ValueError("timeout_seconds must be a finite number greater than zero")
     command = _build_command(

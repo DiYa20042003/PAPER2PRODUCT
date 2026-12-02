@@ -15,24 +15,28 @@ from torch import nn
 from torch.utils.data import DataLoader, Subset
 from torchvision import datasets, transforms
 
+from app.config import DATA_DIR, RUNS_DIR
 from experiments.lenet_mnist.metrics import calculate_confusion_matrix, calculate_metrics
 from experiments.lenet_mnist.model import MODEL_SPEC, LeNet5
 
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DATA_DIRECTORY = PROJECT_ROOT / "data"
-RUNS_DIRECTORY = Path(__file__).resolve().parent / "runs"
+DATA_DIRECTORY = DATA_DIR
+RUNS_DIRECTORY = RUNS_DIR
+# Emit a progress line roughly every tenth of an epoch so the API can show it.
+PROGRESS_STEPS = 10
 
 
 def timestamp() -> str:
+    """Return the current UTC time as an ISO-8601 string."""
     return datetime.now(timezone.utc).isoformat()
 
 
 def write_json(path: Path, value: dict[str, Any]) -> None:
+    """Write a JSON document with stable key order."""
     path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def log_line(log_file: Any, message: str) -> None:
+    """Write one timestamped key=value log line to stdout and the run log."""
     line = f"{timestamp()} {message}"
     print(line, flush=True)
     log_file.write(line + "\n")
@@ -40,6 +44,7 @@ def log_line(log_file: Any, message: str) -> None:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse and validate the command-line training configuration."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=64)
@@ -64,6 +69,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def choose_device(requested: str) -> torch.device:
+    """Resolve ``auto``/``cpu``/``cuda`` to an available torch device."""
     if requested == "auto":
         return torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if requested == "cuda" and not torch.cuda.is_available():
@@ -75,6 +81,7 @@ def load_datasets(
     max_train_samples: int | None,
     max_test_samples: int | None,
 ) -> tuple[Any, Any]:
+    """Load torchvision MNIST, optionally truncated to the first N examples."""
     transform = transforms.ToTensor()
     train_dataset = datasets.MNIST(
         root=str(DATA_DIRECTORY), train=True, download=True, transform=transform
@@ -95,12 +102,16 @@ def train_epoch(
     criterion: nn.Module,
     optimizer: torch.optim.Optimizer,
     device: torch.device,
+    on_progress: Any = None,
 ) -> dict[str, float]:
+    """Train for one epoch and return mean loss and accuracy on the training data."""
     model.train()
     loss_sum = 0.0
     correct = 0
     total = 0
-    for images, labels in loader:
+    batches = len(loader)
+    report_every = max(1, batches // PROGRESS_STEPS)
+    for batch_index, (images, labels) in enumerate(loader, start=1):
         images = images.to(device)
         labels = labels.to(device)
         optimizer.zero_grad(set_to_none=True)
@@ -113,6 +124,10 @@ def train_epoch(
         loss_sum += loss.item() * batch_size
         correct += (logits.argmax(dim=1) == labels).sum().item()
         total += batch_size
+        if on_progress is not None and (
+            batch_index % report_every == 0 or batch_index == batches
+        ):
+            on_progress(batch_index, batches)
     return calculate_metrics(loss_sum, correct, total)
 
 
@@ -123,6 +138,7 @@ def evaluate(
     criterion: nn.Module,
     device: torch.device,
 ) -> dict[str, Any]:
+    """Evaluate the model and return loss, accuracy and a confusion matrix."""
     model.eval()
     loss_sum = 0.0
     correct = 0
@@ -150,6 +166,7 @@ def evaluate(
 
 
 def run_experiment(args: argparse.Namespace) -> Path:
+    """Train and evaluate LeNet-5 and write config, metrics, log and weights."""
     started = time.perf_counter()
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + "-" + uuid.uuid4().hex[:8]
     run_directory = RUNS_DIRECTORY / run_id
@@ -202,6 +219,12 @@ def run_experiment(args: argparse.Namespace) -> Path:
             )
             metrics["training_samples"] = len(train_dataset)
             metrics["test_samples"] = len(test_dataset)
+            log_line(
+                log_file,
+                f"dataset train_samples={len(train_dataset)} "
+                f"test_samples={len(test_dataset)} epochs={args.epochs} "
+                f"batch_size={args.batch_size} lr={args.lr} optimizer=Adam",
+            )
             train_loader = DataLoader(
                 train_dataset, batch_size=args.batch_size, shuffle=True
             )
@@ -210,12 +233,22 @@ def run_experiment(args: argparse.Namespace) -> Path:
             criterion = nn.CrossEntropyLoss()
             optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
             for epoch in range(1, args.epochs + 1):
-                training = train_epoch(model, train_loader, criterion, optimizer, device)
+
+                def report_progress(batch: int, batches: int, epoch: int = epoch) -> None:
+                    log_line(
+                        log_file,
+                        f"progress epoch={epoch}/{args.epochs} batch={batch}/{batches}",
+                    )
+
+                training = train_epoch(
+                    model, train_loader, criterion, optimizer, device, report_progress
+                )
                 testing = evaluate(model, test_loader, criterion, device)
                 epoch_metrics = {
                     "epoch": epoch,
                     "train_loss": training["loss"],
                     "training_loss": training["loss"],
+                    "train_accuracy": training["accuracy"],
                     "test_loss": testing["loss"],
                     "test_accuracy": testing["accuracy"],
                 }
@@ -223,7 +256,7 @@ def run_experiment(args: argparse.Namespace) -> Path:
                     math.isfinite(epoch_metrics[key])
                     for key in (
                         "train_loss",
-                        "training_loss",
+                        "train_accuracy",
                         "test_loss",
                         "test_accuracy",
                     )
@@ -237,6 +270,7 @@ def run_experiment(args: argparse.Namespace) -> Path:
                     log_file,
                     f"epoch={epoch}/{args.epochs} "
                     f"training_loss={training['loss']:.6f} "
+                    f"train_accuracy={training['accuracy']:.6f} "
                     f"test_loss={testing['loss']:.6f} "
                     f"test_accuracy={testing['accuracy']:.6f}",
                 )
@@ -259,6 +293,7 @@ def run_experiment(args: argparse.Namespace) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point; returns a process exit status."""
     args = parse_args(argv)
     try:
         run_directory = run_experiment(args)

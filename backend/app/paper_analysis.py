@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.orm import sessionmaker
 
+from app.config import LLM_CONFIDENCE, RULE_BASED_CONFIDENCE
 from app.llm_provider import configured_provider
 from app.models import Claim, Paper, PaperSection
 
@@ -45,6 +46,7 @@ class PaperUnderstanding(BaseModel):
     confidence_score: float = Field(ge=0, le=1)
     facts: list[ExtractedFact]
     unsupported_facts: list[dict[str, Any]]
+    llm_fallback_reason: str | None = None
     metadata: dict[str, Any]
 
 
@@ -144,7 +146,7 @@ def _rule_based_facts(sections: list[PaperSection]) -> list[ExtractedFact]:
                             statement=sentence,
                             source_section_id=section.id,
                             evidence_quote=sentence,
-                            confidence=0.35,
+                            confidence=RULE_BASED_CONFIDENCE,
                         )
                     )
                     if len(facts) >= 120:
@@ -234,20 +236,36 @@ def analyze_paper(
     paper_id: int,
     *,
     provider: StructuredProvider | None = None,
+    mode: Literal["auto", "rule_based"] = "auto",
 ) -> dict[str, Any]:
+    """Extract evidence-backed facts and persist them as claims.
+
+    ``mode="auto"`` uses the configured LLM provider when a key is set and falls
+    back to deterministic rules otherwise (or after three failed LLM attempts).
+    ``mode="rule_based"`` never calls an external model. Every fact whose quote
+    is not an exact excerpt of its source section is dropped.
+    """
     paper, sections = _load_paper(session_factory, paper_id)
-    active_provider = provider if provider is not None else configured_provider()
-    if active_provider is None:
+    active_provider = None
+    if mode == "auto":
+        active_provider = provider if provider is not None else configured_provider()
+    candidate_facts: list[ExtractedFact] | None = None
+    llm_error: str | None = None
+    if active_provider is not None:
+        try:
+            result = _extract_provider_facts(active_provider, paper.title, sections)
+        except (ValueError, RuntimeError) as error:
+            llm_error = str(error)
+        else:
+            candidate_facts = result.facts
+            extraction_method = "llm"
+            confidence_score = LLM_CONFIDENCE
+            provider_model = f"{active_provider.provider_name}:{active_provider.model}"
+    if candidate_facts is None:
         candidate_facts = _rule_based_facts(sections)
         extraction_method = "rule_based"
-        confidence_score = 0.35
+        confidence_score = RULE_BASED_CONFIDENCE
         provider_model = None
-    else:
-        result = _extract_provider_facts(active_provider, paper.title, sections)
-        candidate_facts = result.facts
-        extraction_method = active_provider.provider_name
-        confidence_score = 0.75
-        provider_model = active_provider.model
 
     verified_facts, unsupported_facts = _validate_facts(candidate_facts, sections)
     facts_payload = [fact.model_dump() for fact in verified_facts]
@@ -265,6 +283,7 @@ def analyze_paper(
         "confidence_score": confidence_score,
         "facts": facts_payload,
         "unsupported_facts": unsupported_facts,
+        "llm_fallback_reason": llm_error,
         "metadata": metadata,
     }
     response = PaperUnderstanding.model_validate(response).model_dump()

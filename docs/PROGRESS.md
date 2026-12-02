@@ -1,4 +1,67 @@
-# Milestone progress
+# Paper2Product progress
+
+## Final-evaluation sprint (2026-12-02)
+
+### Step 0 audit checklist
+
+Audit run on 2026-12-02: read every backend module, ran the existing suite
+(`39 passed in 46.90s`), and ran ingest -> analyze -> plan -> compare on the real
+`backend/data/papers/lecun98.pdf` against a scratch SQLite database.
+
+**Works**
+
+- [x] LeCun et al. (1998) PDF present at `backend/data/papers/lecun98.pdf` (git-ignored; retrieved earlier from the HAL open-archive mirror).
+- [x] M1 LeNet-5-style CNN (28x28, ReLU, AvgPool, 10 logits), Adam, lr 0.001, batch 64, 5 epochs.
+- [x] M2 SQLite persistence (9 tables) and per-run folder with metrics.json, config.json, log.txt, model.pt.
+- [x] M3 PyMuPDF ingestion: 48 pages, 18 sections detected on the real PDF.
+- [x] M4 rule-based extraction: 120 facts, 0 unsupported; both "0.95%" and "0.8%" sentences extracted verbatim. LLM path schema-validated and retried 3x.
+- [x] M5/M6 produce a READY plan and a PARTIALLY_REPRODUCED verdict (score 55.43) for the earlier full run.
+
+**Broken or inconsistent with the brief (fixed in M7)**
+
+- [x] Planner required a *completed* run before it could produce a READY plan (brief: Plan happens before Run). Now pre-run.
+- [x] Sentence-quote bug: the "0.8%" evidence started mid-sentence ("7 shows examples ...") because the sentence-boundary lookahead was cut off. Fixed and tested.
+- [x] LLM failure after 3 retries raised HTTP 502 instead of falling back to rules (brief: fall back). Now falls back and records the reason.
+- [x] Extraction mode was labelled with the provider name (`gemini`) instead of `llm` / `rule_based`.
+- [x] Only the 0.95% claim was compared; the 0.8% (distorted data) claim was ignored.
+- [x] No "reference unavailable" status: a missing reference was reported as BLOCKED.
+- [x] Setup similarity was all-or-nothing (always 0 with any difference).
+- [x] Per-epoch metrics only reached SQLite after the run finished; training accuracy was not recorded; no progress signal.
+- [x] Test runs wrote artefacts into the real `runs/` folder (now redirected to a temp folder).
+- [x] No guard against starting a second run while one is active.
+
+**Missing (built in M7-M9 / Polish)**
+
+- [x] Endpoints named in the brief (`POST /papers`, `/papers/{id}/run`, `GET /runs/{id}`, report with artefact links).
+- [ ] Static frontend served by FastAPI (the existing Next.js 16 frontend has 18 npm advisories and is a second process).
+- [ ] Markdown/HTML report download, past-runs list, "load last real run".
+- [ ] Root requirements, Dockerfile, demo script, end-sem deliverables.
+- [ ] Gemini key: **not configured on this machine** (`GEMINI_API_KEY` empty in `.env` and environment). LLM-mode results cannot be produced here.
+- [ ] Docker: **not installed on this machine**, so the Dockerfile cannot be tested here.
+
+### M7 - FastAPI endpoints + tests (2026-12-02)
+
+- `backend/app/api.py` replaces `app/main.py`. Endpoints: `GET /health`, `GET/POST /papers`, `POST /papers/ingest`,
+  `GET /papers/{id}`, `POST /papers/{id}/analyze`, `GET /papers/{id}/claims`, `POST|GET /papers/{id}/plan`,
+  `POST /papers/{id}/run`, `GET /runs`, `GET /runs/{id}`, `GET /runs/{id}/artifacts/{file}`,
+  `GET /papers/{id}/report` (+ `.md`, `.html`). Pydantic schemas for every request/response; 404/409/422 errors; CORS.
+- Training runs as a FastAPI background task (thread pool); the vetted subprocess streams logs, and epoch lines are
+  parsed into the `metrics` table live. `progress epoch=e/E batch=b/B` lines drive the progress bar.
+- After a run completes the comparator runs automatically and stores the verdict.
+- Planner: pre-run plan with reference claims parsed from quoted sentences, and per-dimension setup checks
+  (dataset, input size, activation, C3 connectivity, output layer, training procedure, distortions per claim).
+- Comparator: per-claim gap/status/score; new statuses `SETUP_MISMATCH` (claim-defining condition differs, e.g.
+  distorted training data) and `REFERENCE_UNAVAILABLE` (no value in the PDF; no score, lower confidence).
+  Setup similarity = matched / known checks for that claim.
+- All config (paths, run configs, thresholds, weights) is in `backend/app/config.py`; `requirements.txt` moved to the repo root.
+- Tests: **48 passed in 48.70s**. API tests use a 256/128-image, 1-epoch real run labelled as a test fixture,
+  written to a temp folder; they cover the reference-unavailable, BLOCKED and 409 paths.
+- Trade-off: the evidence anchors are specific to the vetted LeNet-5/MNIST profile. Another MNIST paper is planned
+  with "Not identified" checks; a non-MNIST paper is BLOCKED.
+
+## History before the final-evaluation sprint
+
+The entries below describe the earlier implementation (Next.js frontend, `/experiments` API). They are kept for the record; numbers quoted there come from runs recorded at the time.
 
 | Milestone | Status | Evidence |
 | --- | --- | --- |

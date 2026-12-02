@@ -1,185 +1,190 @@
+"""M6 comparison and scoring tests.
+
+The metrics.json files written here are TEST FIXTURES with chosen accuracies so
+that each status branch can be exercised deterministically.
+"""
+
+from __future__ import annotations
+
 import json
 from datetime import datetime, timezone
 
 import pytest
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import select
 
 from app.comparison import (
     ComparisonThresholds,
-    _reference_error_rate,
+    claim_status,
     compare_reproduction,
+    confidence_label,
+    weighted_score,
 )
-from app.models import Base, Experiment, Paper, PaperSection, ReproductionPlan, ReproducibilityScore
+from app.models import Experiment, Paper, PaperSection, ReproducibilityScore
+from app.reproduction_planner import (
+    SetupCheck,
+    accuracy_to_error_percent,
+    create_reproduction_plan,
+    error_percent_to_accuracy,
+    parse_test_error_percent,
+)
+from tests.conftest import LENET_FIXTURE_TEXT
+
+STANDARD_QUOTE = "The test error rate stabilizes after around ten passes through the training set at 0.95%."
+DISTORTED_QUOTE = (
+    "When distorted data were used for training, the test error rate dropped to 0.8% "
+    "(from 0.95% without deformation)."
+)
 
 
-def make_session_factory() -> sessionmaker:
-    engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine, expire_on_commit=False)
-
-
-def test_reference_error_rate_is_converted_to_accuracy_from_paper_evidence() -> None:
-    quote = (
-        "The test error rate stabilizes after around ten passes through the "
-        "training set at 0.95%."
+def check(matches: bool | None, claim_defining: bool = False) -> SetupCheck:
+    return SetupCheck(
+        dimension="fixture",
+        paper="p",
+        ours="o",
+        matches=matches,
+        claim_defining=claim_defining,
+        note="",
+        evidence=[],
     )
-    error_rate = _reference_error_rate(quote)
-    accuracy = 1 - error_rate
-
-    assert error_rate == 0.0095
-    assert accuracy == 0.9905
 
 
-def test_comparison_thresholds_are_validated_and_configurable() -> None:
-    thresholds = ComparisonThresholds(
-        reproduced_max_error_rate_difference=0.01,
-        partially_reproduced_max_error_rate_difference=0.03,
-        metric_similarity_weight=0.5,
-        setup_similarity_weight=0.3,
-        evidence_quality_weight=0.2,
-    )
-    assert thresholds.reproduced_max_error_rate_difference == 0.01
+def test_error_and_accuracy_are_converted_explicitly() -> None:
+    assert parse_test_error_percent(STANDARD_QUOTE) == 0.95
+    assert parse_test_error_percent(DISTORTED_QUOTE) == 0.8
+    assert error_percent_to_accuracy(0.95) == 0.9905
+    assert error_percent_to_accuracy(0.8) == 0.992
+    assert accuracy_to_error_percent(0.9856) == pytest.approx(1.44)
+    assert accuracy_to_error_percent(1.0) == 0
+    with pytest.raises(ValueError):
+        parse_test_error_percent("The network converges quickly.")
+    with pytest.raises(ValueError):
+        error_percent_to_accuracy(101)
+    with pytest.raises(ValueError):
+        accuracy_to_error_percent(1.2)
 
+
+def test_thresholds_are_validated() -> None:
+    assert ComparisonThresholds().metric_similarity_weight == 0.60
     with pytest.raises(ValueError, match="cannot exceed"):
         ComparisonThresholds(
             reproduced_max_error_rate_difference=0.03,
             partially_reproduced_max_error_rate_difference=0.02,
         )
     with pytest.raises(ValueError, match="sum to 1"):
-        ComparisonThresholds(
-            metric_similarity_weight=0.5,
-            setup_similarity_weight=0.4,
-            evidence_quality_weight=0.2,
-        )
+        ComparisonThresholds(metric_similarity_weight=0.5, setup_similarity_weight=0.4, evidence_quality_weight=0.2)
 
 
-def test_blocked_comparison_persists_status_without_fabricated_score() -> None:
-    session_factory = make_session_factory()
+def test_status_rules() -> None:
+    policy = ComparisonThresholds()
+    assert claim_status(0.001, [check(True)], policy) == "REPRODUCED"
+    assert claim_status(0.001, [check(True), check(False)], policy) == "PARTIALLY_REPRODUCED"
+    assert claim_status(0.019, [check(True)], policy) == "PARTIALLY_REPRODUCED"
+    assert claim_status(0.021, [check(True)], policy) == "NOT_REPRODUCED"
+    assert claim_status(0.0, [check(False, claim_defining=True)], policy) == "SETUP_MISMATCH"
+    assert claim_status(0.001, [check(None)], policy) == "REPRODUCED"
+
+
+def test_score_weights_and_confidence_buckets() -> None:
+    policy = ComparisonThresholds()
+    assert weighted_score(1, 1, 1, policy) == 100.0
+    assert weighted_score(1, 0, 0, policy) == 60.0
+    assert weighted_score(0, 1, 0, policy) == 25.0
+    assert weighted_score(0, 0, 1, policy) == 15.0
+    assert confidence_label(0.9) == "high"
+    assert confidence_label(0.6) == "medium"
+    assert confidence_label(0.2) == "lower"
+    assert confidence_label(None) == "lower"
+
+
+def make_fixture_paper(session_factory) -> int:
     with session_factory() as session:
-        paper = Paper(title="Paper with unavailable run evidence")
-        session.add(paper)
-        session.flush()
-        plan = ReproductionPlan(
-            paper_id=paper.id,
-            status="BLOCKED",
-            content_json=json.dumps({"paper_id": paper.id}),
+        paper = Paper(
+            title="LeNet fixture",
+            understanding_json=json.dumps({"confidence_score": 0.35, "extraction_method": "rule_based"}),
         )
-        session.add(plan)
+        paper.sections = [PaperSection(heading="III. RESULTS", content=LENET_FIXTURE_TEXT, page_start=1, page_end=1)]
+        session.add(paper)
         session.commit()
-        plan_id = plan.id
+        return paper.id
 
-    report = compare_reproduction(session_factory, plan_id)
+
+def add_fixture_run(session_factory, tmp_path, paper_id, plan_id, run_id, accuracy, started) -> None:
+    run_dir = tmp_path / run_id
+    run_dir.mkdir()
+    (run_dir / "metrics.json").write_text(
+        json.dumps(
+            {
+                "status": "completed",
+                "run_id": run_id,
+                "training_samples": 60000,
+                "test_samples": 10000,
+                "device": "cpu",
+                "epochs": [{"epoch": 1, "test_accuracy": accuracy}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (run_dir / "config.json").write_text(json.dumps({"epochs": 5, "batch_size": 64}), encoding="utf-8")
+    with session_factory() as session:
+        session.add(
+            Experiment(
+                id=run_id,
+                paper_id=paper_id,
+                plan_id=plan_id,
+                status="COMPLETED",
+                started_at=started,
+                metrics_path=str(run_dir / "metrics.json"),
+                config_path=str(run_dir / "config.json"),
+            )
+        )
+        session.commit()
+
+
+def test_comparison_scores_each_claim_and_flags_distortion_mismatch(session_factory, tmp_path) -> None:
+    paper_id = make_fixture_paper(session_factory)
+    plan = create_reproduction_plan(session_factory, paper_id)
+    assert plan["status"] == "READY"
+    add_fixture_run(
+        session_factory, tmp_path, paper_id, plan["plan_id"], "older-fixture", 0.50,
+        datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+    add_fixture_run(
+        session_factory, tmp_path, paper_id, plan["plan_id"], "fixture-run", 0.9856,
+        datetime(2026, 1, 2, tzinfo=timezone.utc),
+    )
+
+    report = compare_reproduction(session_factory, plan["plan_id"])
+
+    assert report["experiment_id"] == "fixture-run"
+    assert report["measured"]["test_error_fraction"] == 0.0144
+    assert report["measured"]["test_error_percent"] == 1.44
+    claims = {c["key"]: c for c in report["claims"]}
+    standard, distorted = claims["standard"], claims["distorted"]
+    assert standard["gap_pp"] == 0.49
+    assert standard["status"] == "PARTIALLY_REPRODUCED"
+    assert standard["reference"]["accuracy_percent"] == 99.05
+    assert distorted["gap_pp"] == 0.64
+    assert distorted["status"] == "SETUP_MISMATCH"
+    assert "Training distortions (distorted-data claim)" in distorted["setup"]["claim_defining_differences"]
+    assert standard["setup"]["matched"] == 2  # dataset + no distortions
+    assert distorted["setup"]["matched"] == 1  # dataset only
+    assert standard["score_components"]["metric_similarity"] == 0.755
+    assert standard["score_components"]["evidence_quality"] == 0.675
+    assert standard["score"] > distorted["score"]
+    assert report["status"] == "PARTIALLY_REPRODUCED"
+    assert report["confidence"] == "medium"
+    with session_factory() as session:
+        stored = session.scalar(select(ReproducibilityScore).where(ReproducibilityScore.id == report["comparison_id"]))
+        assert stored is not None and stored.status == "PARTIALLY_REPRODUCED"
+        assert json.loads(stored.explanation_json)["comparison_id"] == stored.id
+
+
+def test_comparison_is_blocked_without_a_completed_run(session_factory) -> None:
+    paper_id = make_fixture_paper(session_factory)
+    plan = create_reproduction_plan(session_factory, paper_id)
+
+    report = compare_reproduction(session_factory, plan["plan_id"])
 
     assert report["status"] == "BLOCKED"
     assert report["score"] is None
-    assert report["metrics"] == {}
-    assert report["blockers"]
-    with session_factory() as session:
-        score = session.scalar(
-            select(ReproducibilityScore).where(ReproducibilityScore.plan_id == plan_id)
-        )
-        assert score is not None
-        assert score.status == "BLOCKED"
-        assert score.score is None
-        assert json.loads(score.explanation_json)["comparison_id"] == score.id
-
-
-def test_comparison_uses_latest_experiment_linked_to_plan(tmp_path) -> None:
-    session_factory = make_session_factory()
-    quote = (
-        "The test error rate stabilizes after around ten passes through the "
-        "training set at 0.95%."
-    )
-    stale_run = tmp_path / "stale"
-    stale_run.mkdir()
-    stale_metrics = stale_run / "metrics.json"
-    stale_metrics.write_text(
-        json.dumps(
-            {
-                "status": "completed",
-                "run_id": "stale-run",
-                "epochs": [{"test_accuracy": 0.99}],
-            }
-        ),
-        encoding="utf-8",
-    )
-    linked_run = tmp_path / "linked"
-    linked_run.mkdir()
-    linked_metrics = linked_run / "metrics.json"
-    linked_metrics.write_text(
-        json.dumps(
-            {
-                "status": "completed",
-                "run_id": "linked-run",
-                "test_samples": 100,
-                "device": "cpu",
-                "epochs": [{"test_accuracy": 0.90}],
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    with session_factory() as session:
-        paper = Paper(
-            title="Evidence-based comparison",
-            understanding_json=json.dumps(
-                {"confidence_score": 0.35, "extraction_method": "rule_based"}
-            ),
-        )
-        session.add(paper)
-        session.flush()
-        section = PaperSection(
-            paper_id=paper.id,
-            heading="Results",
-            content=quote,
-            section_order=0,
-        )
-        session.add(section)
-        session.flush()
-        plan = ReproductionPlan(
-            paper_id=paper.id,
-            status="READY",
-            content_json=json.dumps(
-                {
-                    "original_setup": {
-                        "baseline_performance": {
-                            "section_id": section.id,
-                            "quote": quote,
-                        }
-                    },
-                    "observed_run_path": str(stale_run),
-                    "differences": [],
-                }
-            ),
-        )
-        session.add(plan)
-        session.flush()
-        session.add(
-            Experiment(
-                id="older-experiment",
-                paper_id=paper.id,
-                plan_id=plan.id,
-                status="COMPLETED",
-                started_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-                metrics_path=str(stale_metrics),
-            )
-        )
-        session.add(
-            Experiment(
-                id="linked-experiment",
-                paper_id=paper.id,
-                plan_id=plan.id,
-                status="COMPLETED",
-                started_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
-                metrics_path=str(linked_metrics),
-            )
-        )
-        session.commit()
-        plan_id = plan.id
-
-    report = compare_reproduction(session_factory, plan_id)
-
-    assert report["experiment_id"] == "linked-experiment"
-    assert report["evidence"]["observed_run"]["run_id"] == "linked-run"
-    assert report["evidence"]["observed_run"]["test_accuracy_fraction"] == 0.90
+    assert any("No experiment run" in blocker for blocker in report["blockers"])

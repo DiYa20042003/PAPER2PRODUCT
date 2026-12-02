@@ -1,21 +1,20 @@
 """SQLAlchemy engine and session setup."""
 
 import os
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import URL, create_engine, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.config import DATABASE_PATH
 from app.models import Base
 
-
-BACKEND_DIRECTORY = Path(__file__).resolve().parents[1]
-DEFAULT_DATABASE_PATH = BACKEND_DIRECTORY / "data" / "paper2product.sqlite3"
+DEFAULT_DATABASE_PATH = DATABASE_PATH
 
 
 def make_engine(database_url: str | URL | None = None) -> Engine:
+    """Create the SQLAlchemy engine (env ``PAPER2PRODUCT_DATABASE_URL`` overrides)."""
     if database_url is None:
         DEFAULT_DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
         configured_url: Any = os.environ.get("PAPER2PRODUCT_DATABASE_URL")
@@ -31,10 +30,12 @@ def make_engine(database_url: str | URL | None = None) -> Engine:
 
 
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:
+    """Return a session factory bound to ``engine``."""
     return sessionmaker(bind=engine, expire_on_commit=False)
 
 
 def initialize_database(engine: Engine) -> None:
+    """Create tables and apply the small in-place schema upgrades used so far."""
     Base.metadata.create_all(engine)
     paper_columns = {
         "authors_json": "TEXT NOT NULL DEFAULT '[]'",

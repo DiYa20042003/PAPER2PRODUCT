@@ -53,7 +53,7 @@ def test_experiment_subprocess_streams_logs_and_persists_artifacts() -> None:
             "log",
             "model",
         }
-        assert {"training_loss", "test_loss", "test_accuracy"} <= {
+        assert {"training_loss", "train_accuracy", "test_loss", "test_accuracy"} <= {
             metric.name for metric in metrics
         }
         assert all(math.isfinite(metric.value) for metric in metrics)

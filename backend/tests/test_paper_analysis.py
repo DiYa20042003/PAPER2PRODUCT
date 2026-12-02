@@ -143,7 +143,8 @@ def test_provider_retries_and_unsupported_facts_are_flagged(tmp_path) -> None:
     result = analyze_paper(session_factory, paper_id, provider=provider)
 
     assert provider.calls == 2
-    assert result["extraction_method"] == "gemini"
+    assert result["extraction_method"] == "llm"
+    assert result["model"] == "gemini:test-structured-model"
     assert result["confidence_level"] == "model-generated"
     assert len(result["facts"]) == 1
     assert result["facts"][0]["evidence_quote"] == (
@@ -156,6 +157,44 @@ def test_provider_retries_and_unsupported_facts_are_flagged(tmp_path) -> None:
         assert len(claims) == 1
         assert claims[0].statement == "The paper uses MNIST."
         assert claims[0].supported is True
+
+
+class AlwaysInvalidProvider:
+    """Test fixture: a provider whose structured output never validates."""
+
+    provider_name = "gemini"
+    model = "always-invalid"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def generate_structured(self, prompt, response_model):
+        self.calls += 1
+        raise ValueError("schema validation failed")
+
+
+def test_llm_falls_back_to_rules_after_three_invalid_attempts(tmp_path) -> None:
+    session_factory = make_session_factory()
+    paper_id = make_paper(session_factory, tmp_path)
+    provider = AlwaysInvalidProvider()
+
+    result = analyze_paper(session_factory, paper_id, provider=provider)
+
+    assert provider.calls == 3
+    assert result["extraction_method"] == "rule_based"
+    assert result["confidence_level"] == "lower"
+    assert "after 3 attempts" in result["llm_fallback_reason"]
+
+
+def test_rule_based_mode_never_calls_the_provider(tmp_path) -> None:
+    session_factory = make_session_factory()
+    paper_id = make_paper(session_factory, tmp_path)
+    provider = AlwaysInvalidProvider()
+
+    result = analyze_paper(session_factory, paper_id, provider=provider, mode="rule_based")
+
+    assert provider.calls == 0
+    assert result["extraction_method"] == "rule_based"
 
 
 def test_missing_paper_and_empty_sections_are_errors(tmp_path) -> None:
