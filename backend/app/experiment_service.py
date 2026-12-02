@@ -22,7 +22,7 @@ from app.models import Artifact, Experiment, ExperimentLog, Metric
 BACKEND_DIRECTORY = BACKEND_DIR
 RUNS_DIRECTORY = RUNS_DIR
 EPOCH_METRIC_NAMES = ("training_loss", "train_accuracy", "test_loss", "test_accuracy")
-EPOCH_LINE = re.compile(r"epoch=(\d+)/\d+\s+(.*)$")
+EPOCH_LINE = re.compile(r"\bepoch=(\d+)/\d+\s+(.*)$")
 
 
 def _now() -> datetime:
@@ -53,9 +53,7 @@ def _save_log(session_factory: sessionmaker, experiment_id: str, stream: str, li
         if parsed is not None:
             epoch, values = parsed
             for name, value in values.items():
-                session.add(
-                    Metric(experiment_id=experiment_id, name=name, value=value, epoch=epoch)
-                )
+                session.add(Metric(experiment_id=experiment_id, name=name, value=value, epoch=epoch))
         session.add(
             ExperimentLog(
                 experiment_id=experiment_id,
@@ -124,9 +122,7 @@ def _store_artifacts_and_metrics(
             for name in ("execution_time_seconds",):
                 value = payload.get(name)
                 if isinstance(value, (int, float)) and math.isfinite(value):
-                    session.add(
-                        Metric(experiment_id=experiment_id, name=name, value=float(value))
-                    )
+                    session.add(Metric(experiment_id=experiment_id, name=name, value=float(value)))
         session.commit()
     return str(paths["config"]), str(paths["metrics"])
 
@@ -329,9 +325,7 @@ def run_m1_experiment(
     config_path: str | None = None
     metrics_path: str | None = None
     try:
-        config_path, metrics_path = _store_artifacts_and_metrics(
-            session_factory, experiment_id, run_directory
-        )
+        config_path, metrics_path = _store_artifacts_and_metrics(session_factory, experiment_id, run_directory)
     except Exception as exception:
         if error is None:
             error = f"Artifact persistence failed: {type(exception).__name__}: {exception}"

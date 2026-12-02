@@ -76,6 +76,26 @@ Audit run on 2026-12-02: read every backend module, ran the existing suite
   (real PDF, quick 6,000/2,000 run) with no console errors.
 - Tests: **49 passed in 71.67s** (adds a test that `/` serves the UI).
 
+### M9 - end-to-end LeCun 1998 verified (2026-12-02)
+
+Ran `backend/scripts/run_m9_e2e.py` against the live API (`python run.py`, real SQLite database) on
+`backend/data/papers/lecun98.pdf`. Outputs: `docs/endsem/m9_rule_based/` (report.json, report.md, run.json, plan.json,
+and run_artifacts/ metrics.json, config.json, log.txt; model.pt stays in the git-ignored run folder).
+
+- Paper 4: 48 pages, 18 sections. Extraction `rule_based` (no key configured), 120 verified facts, 0 dropped.
+- Plan 11 READY. Reference claims parsed from PDF quotes: 0.95% (standard training) and 0.8% (distorted data).
+  Differences: input size, activation, C3 connectivity, output layer, training procedure, and distortions (0.8% claim only).
+- Run `48d193c1-5ac9-47d1-9687-0ae1a2370625` (folder `20261202T164109457137Z-f4570026`): 5 epochs, 60,000/10,000 MNIST,
+  CPU (Intel Core i5-8250U, 7.9 GB RAM), 335.8 s training script time (348.6 s end-to-end in the API).
+  Final test accuracy 98.56%, so test error = 1 - 0.9856 = 1.44%. Seed 42 reproduced the October run's per-epoch values exactly.
+- vs 0.95%: gap 0.49 pp, `PARTIALLY_REPRODUCED`, score 62.57 = 60x0.755 + 25x0.286 (2/7 checks) + 15x0.675, confidence medium.
+- vs 0.8%: gap 0.64 pp, `SETUP_MISMATCH` (paper used distorted training data, our run did not), score 54.50.
+- **LLM mode not run:** no Gemini key exists on this machine, so no LLM-mode result was produced or estimated.
+  Command to produce it: set `GEMINI_API_KEY` in `.env`, restart, then run the script with `--extract-mode auto --out docs/endsem/m9_llm`.
+- Bug found and fixed during M9: the live epoch-line regex contained a literal backspace byte instead of ``, so epoch
+  metrics only reached SQLite at the end of a run (tests only checked the end state). Fixed, with a parser unit test.
+- Tests: **50 passed in 43.96s**.
+
 ## History before the final-evaluation sprint
 
 The entries below describe the earlier implementation (Next.js frontend, `/experiments` API). They are kept for the record; numbers quoted there come from runs recorded at the time.

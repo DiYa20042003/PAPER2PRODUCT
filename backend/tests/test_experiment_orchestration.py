@@ -28,17 +28,9 @@ def test_experiment_subprocess_streams_logs_and_persists_artifacts() -> None:
 
     with session_factory() as session:
         experiment = session.get(Experiment, experiment_id)
-        logs = list(
-            session.scalars(
-                select(ExperimentLog).where(ExperimentLog.experiment_id == experiment_id)
-            )
-        )
-        artifacts = list(
-            session.scalars(select(Artifact).where(Artifact.experiment_id == experiment_id))
-        )
-        metrics = list(
-            session.scalars(select(Metric).where(Metric.experiment_id == experiment_id))
-        )
+        logs = list(session.scalars(select(ExperimentLog).where(ExperimentLog.experiment_id == experiment_id)))
+        artifacts = list(session.scalars(select(Artifact).where(Artifact.experiment_id == experiment_id)))
+        metrics = list(session.scalars(select(Metric).where(Metric.experiment_id == experiment_id)))
         assert experiment is not None
         assert experiment.status == "COMPLETED"
         assert experiment.exit_code == 0
@@ -53,9 +45,7 @@ def test_experiment_subprocess_streams_logs_and_persists_artifacts() -> None:
             "log",
             "model",
         }
-        assert {"training_loss", "train_accuracy", "test_loss", "test_accuracy"} <= {
-            metric.name for metric in metrics
-        }
+        assert {"training_loss", "train_accuracy", "test_loss", "test_accuracy"} <= {metric.name for metric in metrics}
         assert all(math.isfinite(metric.value) for metric in metrics)
 
 
@@ -88,17 +78,10 @@ def test_failure_stderr_is_persisted_and_all_m2_tables_exist() -> None:
 
     with session_factory() as session:
         experiment = session.get(Experiment, experiment_id)
-        logs = list(
-            session.scalars(
-                select(ExperimentLog).where(ExperimentLog.experiment_id == experiment_id)
-            )
-        )
+        logs = list(session.scalars(select(ExperimentLog).where(ExperimentLog.experiment_id == experiment_id)))
         assert experiment is not None
         assert experiment.status == "FAILED"
-        assert any(
-            log.stream == "stderr" and "--epochs must be greater than zero" in log.message
-            for log in logs
-        )
+        assert any(log.stream == "stderr" and "--epochs must be greater than zero" in log.message for log in logs)
 
     assert set(Base.metadata.tables) == {
         "papers",
@@ -162,14 +145,26 @@ def test_database_initialization_makes_score_and_run_optional() -> None:
             "explanation_json TEXT NOT NULL, created_at DATETIME NOT NULL)"
         )
         connection.exec_driver_sql(
-            "CREATE INDEX ix_reproducibility_scores_experiment_id "
-            "ON reproducibility_scores (experiment_id)"
+            "CREATE INDEX ix_reproducibility_scores_experiment_id " "ON reproducibility_scores (experiment_id)"
         )
     initialize_database(engine)
-    columns = {
-        column["name"]: column for column in inspect(engine).get_columns("reproducibility_scores")
-    }
+    columns = {column["name"]: column for column in inspect(engine).get_columns("reproducibility_scores")}
     assert columns["experiment_id"]["nullable"] is True
     assert columns["score"]["nullable"] is True
     assert "plan_id" in columns
     engine.dispose()
+
+
+def test_epoch_log_lines_are_parsed_for_live_progress() -> None:
+    from app.experiment_service import parse_epoch_line
+
+    line = (
+        "2026-12-02T16:42:56.704725+00:00 epoch=2/5 training_loss=0.106976 "
+        "train_accuracy=0.967033 test_loss=0.069973 test_accuracy=0.977800"
+    )
+    assert parse_epoch_line(line) == (
+        2,
+        {"training_loss": 0.106976, "train_accuracy": 0.967033, "test_loss": 0.069973, "test_accuracy": 0.9778},
+    )
+    assert parse_epoch_line("2026-12-02T16:42:56+00:00 progress epoch=1/5 batch=94/938") is None
+    assert parse_epoch_line("status=completed") is None
